@@ -69,8 +69,12 @@ Update `yt-dlp` in the `Dockerfile` when downloads start failing. YouTube change
 
 ## Browser stores
 
-Build with `API_URL=https://DOMAIN npm run zip` in `extension/`. Then put the store links in `web/src/site.ts`.
+1. Once, in the GitHub repository's settings, under Secrets and variables → Actions → Variables, set `API_URL` to `https://DOMAIN`.
+2. Publish a release with a tag such as `v1.0.0`. GitHub Actions builds the extension with that version and attaches the zips to the release.
+3. Upload the zips to the stores, then put the store links in `web/src/site.ts`.
+
+To build them yourself, run `API_URL=https://DOMAIN npm run zip` in `extension/`.
 
 - **Both:** describe the single purpose, link to `/privacy/`, and declare that video IDs on supported channels are sent, plus skips and watched parts for people who agree.
 - **Chrome:** developer account, 128×128 icon (`extension/public/icon/128.png`) and at least one 1280×800 screenshot.
-- **Firefox:** upload the source zip that `npm run zip` creates, because the code is bundled.
+- **Firefox:** upload the `sources` zip too, because the code is bundled. Tell the reviewer to build it with `npm ci && API_URL=https://DOMAIN npm run zip`.

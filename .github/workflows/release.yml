@@ -1,0 +1,44 @@
+# Publishing a release on GitHub builds the extension and attaches the zips to it.
+# The release's tag, such as v1.2.0, becomes the extension's version.
+# Needs the repository variable API_URL, the public address of the site.
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  extension:
+    name: Extension zips
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # To attach files to the release.
+    defaults:
+      run:
+        working-directory: extension
+    env:
+      API_URL: ${{ vars.API_URL }}
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the address and the version
+        run: |
+          [[ "$API_URL" =~ ^https://[^/]+$ ]] || { echo "::error::Set the repository variable API_URL to the site's address, such as https://example.com"; exit 1; }
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Name the tag like v1.2.0, not $TAG"; exit 1; }
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm version --no-git-tag-version --allow-same-version "${TAG#v}"
+      - run: npm run check
+      - run: npm test
+      - run: npm run zip
+      - run: npx --yes web-ext@10.10.0 lint --source-dir .output/firefox-mv3
+      - name: Attach the zips
+        run: gh release upload "$TAG" .output/*.zip --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
