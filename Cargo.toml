@@ -4,7 +4,7 @@ members = ["crates/api", "crates/core", "crates/worker"]
 
 [workspace.package]
 edition = "2024"
-license = "MIT"
+license = "AGPL-3.0-only"
 version = "0.1.0"
 
 [workspace.dependencies]

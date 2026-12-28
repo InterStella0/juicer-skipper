@@ -109,4 +109,4 @@ This is an unofficial project. It is not affiliated with or endorsed by xQc, You
 
 ## License
 
-[MIT](LICENSE).
+Copyright (c) 2026 InterStella0. [AGPL-3.0](LICENSE): if you run a changed version as a service, you must offer its users your source code.
