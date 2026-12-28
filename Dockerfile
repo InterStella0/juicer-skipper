@@ -8,7 +8,7 @@ COPY Cargo.toml Cargo.lock ./
 COPY crates crates
 COPY migrations migrations
 
-# Built apart, so the server never compiles the worker.
+# Built apart, so a change to one does not rebuild the other image.
 FROM rust AS build-api
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/src/target \
     cargo build --release --locked -p api && cp target/release/api /usr/local/bin/api

@@ -1,6 +1,5 @@
 # Production, deployed by Dokploy. Point the domain at the service `nginx`, port 80.
 # No host ports are published, and the database is the central PostgreSQL in DATABASE_URL.
-# The worker is not here: see compose.worker.yaml.
 services:
   # The only way in: serves the site and passes API requests on.
   nginx:
@@ -33,6 +32,23 @@ services:
         aliases: [juicer-skipper-api]
     depends_on:
       redis: { condition: service_healthy }
+    restart: unless-stopped
+
+  # Downloads and analyses videos. Has no port: it asks the API for work.
+  worker:
+    image: juicer-skipper-worker:latest
+    build: { context: ., target: worker }
+    init: true
+    environment:
+      API_URL: http://juicer-skipper-api:3000
+      WORKER_TOKEN: ${WORKER_TOKEN:?set it}
+      VOICE_THREADS: ${VOICE_THREADS:-4}
+    volumes:
+      - ${VOICEPRINT_FILE:?set it to the full path of voiceprint.txt on the server}:/voice/voiceprint.txt:ro
+    # Needs about 1 GB. The limit keeps it from starving whatever else the server runs.
+    mem_limit: ${WORKER_MEMORY:-2g}
+    depends_on:
+      api: { condition: service_healthy }
     restart: unless-stopped
 
   redis:

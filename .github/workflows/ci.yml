@@ -59,14 +59,13 @@ jobs:
         run: for name in POSTGRES_PASSWORD WORKER_TOKEN ADMIN_TOKEN; do echo "$name=$(openssl rand -hex 32)"; done > .env
       - run: docker compose up -d --build --wait nginx
       - run: python3 tests/api.py
-      - name: Check the staging, production and worker files
+      - name: Check the staging and production files
         env:
           SITE_URL: https://example.com
           DATABASE_URL: postgres://example
           SKIPPER_SUBNET: 192.0.2.0/24
-          API_URL: https://example.com
           VOICEPRINT_FILE: /dev/null
-        run: for part in staging prod worker; do docker compose -f compose.$part.yaml config --quiet; done
+        run: for part in staging prod; do docker compose -f compose.$part.yaml config --quiet; done
       - if: failure()
         run: docker compose logs --tail 100
 

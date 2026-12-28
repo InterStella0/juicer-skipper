@@ -11,9 +11,8 @@
 | File | Where | What |
 |---|---|---|
 | `compose.yaml` | Your computer | Everything, with its own database |
-| `compose.staging.yaml` | Staging server | Site and API on a host port, hidden from search engines |
-| `compose.prod.yaml` | Production server | Site and API, no host ports |
-| `compose.worker.yaml` | Any always-on machine | The worker by itself |
+| `compose.staging.yaml` | Staging server | Site, API and worker, on a host port and hidden from search engines |
+| `compose.prod.yaml` | Production server | Site, API and worker, no host ports |
 
 In production, requests go Traefik (Dokploy) → `nginx` (port 80), which serves the site itself and passes API requests to `api`. Nothing else can be reached from outside. Traefik handles HTTPS. Staging and production use the central PostgreSQL, not a database of their own.
 
@@ -41,6 +40,7 @@ In production, requests go Traefik (Dokploy) → `nginx` (port 80), which serves
    | `SKIPPER_SUBNET` | The range you allowed in step 2 |
    | `SITE_URL` | The public address, such as `https://example.com` |
    | `WORKER_TOKEN`, `ADMIN_TOKEN` | `openssl rand -hex 32` for each, different on staging and production |
+   | `VOICEPRINT_FILE` | Full path of `voiceprint.txt` on that server |
    | `CONTACT_EMAIL` | Shown on the privacy and support pages |
    | `STAGING_PORT` | Staging only, 3110 unless set |
 
@@ -48,21 +48,11 @@ In production, requests go Traefik (Dokploy) → `nginx` (port 80), which serves
 
 ## Worker
 
-The worker only makes outgoing connections. Run it away from the production server if you can: YouTube often refuses addresses that belong to hosting companies, and analysis is the only heavy part.
+The worker is its own container in every file. It has no port and asks the API for work. It uses about 1 GB of memory and 4 threads while analysing; `VOICE_THREADS` and `WORKER_MEMORY` change the limits.
 
-Put this in `worker.env`, which git ignores:
+It needs the voiceprint. Copy `voiceprint.txt` onto the server, outside the checkout because a deploy can wipe that, and make it readable by the container's user (uid 1000).
 
-```sh
-API_URL=https://example.com
-WORKER_TOKEN=            # the same value as on that site
-VOICEPRINT_FILE=/full/path/to/voiceprint.txt
-```
-
-```sh
-docker compose -f compose.worker.yaml --env-file worker.env up -d --build
-```
-
-It uses about 1 GB of memory and 4 threads while analysing. `VOICE_THREADS` and `WORKER_MEMORY` change the limits.
+YouTube often refuses addresses that belong to hosting companies. If downloads fail, `docker compose logs worker` says so.
 
 ## Running it
 

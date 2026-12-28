@@ -6,4 +6,3 @@ dist/
 /data/
 /target/
 .env
-worker.env
