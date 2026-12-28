@@ -1,10 +1,10 @@
 //! Combines picture, voice and transcript into skippable segments. No I/O.
 
-use serde::Serialize;
+use skipper_core::{Kind, Segment, Signals};
 
 use crate::{captions::Word, motion::FPS};
 
-pub const VERSION: u32 = 1;
+pub const VERSION: i32 = 1;
 
 /// Typical tile motion below this may be a pause. Slow editor zooms reach about 1.3.
 const STILL: f32 = 1.5;
@@ -23,30 +23,8 @@ const MERGE_GAP: f32 = 5.0;
 /// Pauses this close to the end of the video are treated as the outro.
 const OUTRO: f32 = 60.0;
 const MIN_LENGTH: f32 = 2.0;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Kind {
-    PausedTalk,
-    TalkOver,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
-pub struct Signals {
-    pub picture: f64,
-    pub transcript: f64,
-    pub voice: f64,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Segment {
-    pub start_ms: u32,
-    pub end_ms: u32,
-    pub kind: Kind,
-    pub confidence: f64,
-    pub signals: Signals,
-}
+/// Confidence factor for videos without captions.
+const NO_CAPTIONS: f32 = 0.9;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum State {
@@ -100,7 +78,11 @@ pub fn segments(motion: &[Motion], voice: &[f32], words: &[Word]) -> Vec<Segment
             let mut confidence = match kind {
                 Kind::PausedTalk => picture.powf(0.4) * voice.powf(0.4),
                 Kind::TalkOver => voice.powf(0.8),
-            } * transcript.max(0.05).powf(0.2);
+            } * if words.is_empty() {
+                NO_CAPTIONS
+            } else {
+                transcript.max(0.05).powf(0.2)
+            };
             // Otherwise this is an outro or a still page rather than a pause.
             if kind == Kind::PausedTalk && !source_resumes(&still, b) {
                 confidence *= 0.6;
@@ -157,18 +139,6 @@ fn calm(motion: &[Motion]) -> Vec<bool> {
                 && raw[i + 1]
                 && raw[i + 2];
             raw[i] || spike
-        })
-        .collect()
-}
-
-/// Samples within 3 s of a possible pause: the only ones auto-skip needs a voice for.
-pub fn near_pauses(motion: &[Motion]) -> Vec<bool> {
-    let calm = calm(motion);
-    (0..calm.len())
-        .map(|i| {
-            calm[i.saturating_sub(3 * FPS)..(i + 3 * FPS + 1).min(calm.len())]
-                .windows(FPS)
-                .any(|w| w.iter().all(|c| *c))
         })
         .collect()
 }
@@ -317,8 +287,8 @@ fn sample(at: f32) -> usize {
 fn seconds(samples: usize) -> f32 {
     samples as f32 / FPS as f32
 }
-fn ms(sample: usize) -> u32 {
-    (sample * 1000 / FPS) as u32
+fn ms(sample: usize) -> i32 {
+    (sample * 1000 / FPS) as i32
 }
 fn round(v: f32) -> f64 {
     (f64::from(v) * 100.0).round() / 100.0
@@ -349,7 +319,7 @@ mod tests {
     fn words(from: usize, to: usize) -> Vec<Word> {
         (from..to).map(|s| Word { at: s as f32 + 0.5 }).collect()
     }
-    fn paused(motion: &[Motion], voice: &[f32], words: &[Word]) -> Vec<(u32, u32)> {
+    fn paused(motion: &[Motion], voice: &[f32], words: &[Word]) -> Vec<(i32, i32)> {
         segments(motion, voice, words)
             .iter()
             .filter(|s| s.kind == Kind::PausedTalk)

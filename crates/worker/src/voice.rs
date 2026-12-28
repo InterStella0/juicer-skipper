@@ -7,9 +7,8 @@ use sherpa_onnx::{SpeakerEmbeddingExtractor, SpeakerEmbeddingExtractorConfig, Wa
 
 use crate::motion::FPS;
 
-pub const RATE: usize = 16_000;
+const RATE: usize = 16_000;
 const WINDOW: usize = RATE * 3 / 2;
-const THREADS: usize = 4;
 /// Samples between voice windows, in motion-sample steps (0.5 s).
 const STEP: usize = 2;
 
@@ -18,6 +17,15 @@ pub fn load(path: &Path) -> Result<Vec<f32>> {
         .with_context(|| format!("reading {}", path.display()))?;
     ensure!(wave.sample_rate() as usize == RATE, "audio must be 16 kHz");
     Ok(wave.samples().to_vec())
+}
+
+pub fn extractor(model: &Path) -> Result<SpeakerEmbeddingExtractor> {
+    let config = SpeakerEmbeddingExtractorConfig {
+        model: Some(model.to_string_lossy().into_owned()),
+        ..Default::default()
+    };
+    SpeakerEmbeddingExtractor::create(&config)
+        .with_context(|| format!("loading the voice model {}", model.display()))
 }
 
 fn embed(extractor: &SpeakerEmbeddingExtractor, audio: &[f32]) -> Option<Vec<f32>> {
@@ -38,29 +46,23 @@ fn dot(a: &[f32], b: &[f32]) -> f32 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
-/// One embedding per 0.5 s, centred on that moment. `None` near the ends, in
-/// silence, and wherever `wanted` (one flag per sample) is false.
-pub fn embeddings(model: &Path, audio: &[f32], wanted: &[bool]) -> Result<Vec<Option<Vec<f32>>>> {
-    let config = SpeakerEmbeddingExtractorConfig {
-        model: Some(model.to_string_lossy().into_owned()),
-        ..Default::default()
-    };
-    let count = wanted.len().div_ceil(STEP);
+/// Number of motion-rate samples covered by `audio`.
+pub fn samples(audio: &[f32]) -> usize {
+    audio.len() * FPS / RATE
+}
+
+/// One embedding per 0.5 s, centred on that moment. `None` near the ends or in silence.
+pub fn embeddings(model: &Path, threads: usize, audio: &[f32]) -> Result<Vec<Option<Vec<f32>>>> {
+    let count = samples(audio).div_ceil(STEP);
     let mut out = vec![None; count];
-    let chunk = count.div_ceil(THREADS).max(1);
+    let chunk = count.div_ceil(threads.max(1)).max(1);
     std::thread::scope(|scope| -> Result<()> {
         let mut jobs = Vec::new();
         for (n, slots) in out.chunks_mut(chunk).enumerate() {
-            let config = &config;
             jobs.push(scope.spawn(move || -> Result<()> {
-                let extractor =
-                    SpeakerEmbeddingExtractor::create(config).context("loading the voice model")?;
+                let extractor = extractor(model)?;
                 for (i, slot) in slots.iter_mut().enumerate() {
-                    let sample = (n * chunk + i) * STEP;
-                    if !wanted[sample] {
-                        continue;
-                    }
-                    let centre = sample * RATE / FPS;
+                    let centre = (n * chunk + i) * STEP * RATE / FPS;
                     let Some(from) = centre.checked_sub(WINDOW / 2) else {
                         continue;
                     };
@@ -122,9 +124,11 @@ pub fn save(path: &Path, print: &[f32]) -> Result<()> {
 }
 
 pub fn read(path: &Path) -> Result<Vec<f32>> {
-    std::fs::read_to_string(path)
+    let print = std::fs::read_to_string(path)
         .with_context(|| format!("reading voiceprint {}", path.display()))?
         .lines()
         .map(|l| l.parse().context("bad voiceprint"))
-        .collect()
+        .collect::<Result<Vec<f32>>>()?;
+    ensure!(!print.is_empty(), "voiceprint {} is empty", path.display());
+    Ok(print)
 }

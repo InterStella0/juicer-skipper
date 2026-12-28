@@ -8,19 +8,35 @@ use std::{
 
 use anyhow::{Context, Result, ensure};
 
+use crate::detect::Motion;
+
 pub const FPS: usize = 4;
-pub const WIDTH: usize = 320;
-pub const HEIGHT: usize = 180;
-pub const TILE: usize = 20;
-pub const COLS: usize = WIDTH / TILE;
-pub const ROWS: usize = HEIGHT / TILE;
-pub const TILES: usize = COLS * ROWS;
+const WIDTH: usize = 320;
+const HEIGHT: usize = 180;
+const TILE: usize = 20;
+const COLS: usize = WIDTH / TILE;
+const ROWS: usize = HEIGHT / TILE;
+const TILES: usize = COLS * ROWS;
 
 /// Mean absolute luma change of every tile against the previous sample.
-pub type TileMotion = [f32; TILES];
+type TileMotion = [f32; TILES];
 
-/// Decodes `video` and returns one entry per sample; the first is all zeroes.
-pub fn measure(video: &Path) -> Result<Vec<TileMotion>> {
+/// Typical (median) and busiest (90th percentile) tile motion in the right half
+/// of the picture, which is never facecam or chat.
+fn source(sample: &TileMotion) -> Motion {
+    let mut v: Vec<f32> = (0..TILES)
+        .filter(|t| t % COLS >= COLS / 2)
+        .map(|t| sample[t])
+        .collect();
+    v.sort_by(f32::total_cmp);
+    Motion {
+        typical: v[v.len() / 2],
+        busiest: v[v.len() * 9 / 10],
+    }
+}
+
+/// Decodes `video` and returns the motion of the source per sample; the first is zero.
+pub fn measure(video: &Path) -> Result<Vec<Motion>> {
     let filter = format!("fps={FPS},scale={WIDTH}:{HEIGHT}:flags=area,format=gray");
     let mut child = Command::new("ffmpeg")
         .args(["-v", "fatal", "-i"])
@@ -40,10 +56,10 @@ pub fn measure(video: &Path) -> Result<Vec<TileMotion>> {
             Err(e) if e.kind() == ErrorKind::UnexpectedEof => break,
             Err(e) => return Err(e).context("reading frames"),
         }
-        samples.push(match &previous {
+        samples.push(source(&match &previous {
             Some(p) => tile_motion(p, &frame),
             None => [0.0; TILES],
-        });
+        }));
         previous = Some(frame.clone());
     }
     ensure!(

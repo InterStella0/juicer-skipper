@@ -1,0 +1,10 @@
+# docker compose -f compose.yaml -f compose.prod.yaml up -d --build
+services:
+  web:
+    ports: !override ["80:80", "443:443", "443:443/udp"]
+    environment:
+      SITE_ADDRESS: ${DOMAIN:?set it in .env}
+    volumes: ["caddy:/data"]
+
+volumes:
+  caddy:
