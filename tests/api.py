@@ -3,11 +3,14 @@
 Usage: python3 tests/api.py [base-url]   (reads the tokens from .env; needs the worker stopped)
 """
 
+import http.client
 import json
 import pathlib
+import re
 import subprocess
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 
@@ -30,6 +33,15 @@ def call(method, path, body=None, token=None):
             return response.status, json.loads(text) if text.startswith(("{", "[")) else text
     except urllib.error.HTTPError as error:
         return error.code, None
+
+
+def fetch(path, body=None, **headers):
+    """Status and headers, without following redirects."""
+    host = urllib.parse.urlparse(BASE)
+    connection = http.client.HTTPConnection(host.hostname, host.port, timeout=20)
+    connection.request("GET" if body is None else "POST", path, body, {k.replace("_", "-"): v for k, v in headers.items()})
+    response = connection.getresponse()
+    return response.status, {k.lower(): v for k, v in response.getheaders()}, response.read().decode(errors="replace")
 
 
 def sql(query):
@@ -63,6 +75,23 @@ sql("DELETE FROM videos WHERE id LIKE 'test\\_%'")
 redis("FLUSHALL")  # Forget earlier rate limits.
 
 try:
+    status, headers, home = fetch("/", Accept_Encoding="identity")
+    check("home page", (status, "<h1" in home), (200, True))
+    check("security headers", "default-src 'self'" in headers.get("content-security-policy", ""), True)
+    status, headers, _ = fetch("/privacy")
+    check("redirects keep the visitor's address", (status, headers["location"]), (301, "/privacy/"))
+    status, headers, page = fetch("/nope")
+    check("missing page", (status, "<h1" in page), (404, True))
+    asset = re.search(r"/_astro/[^\"' )]+", home)[0]
+    check("assets are cached for good", "immutable" in fetch(asset)[1].get("cache-control", ""), True)
+    check("pages are not", fetch("/")[1].get("cache-control"), None)
+    check("compressed", fetch("/", Accept_Encoding="gzip")[1].get("content-encoding"), "gzip")
+    check("too large", fetch("/v1/events", b"x" * 3_000_000)[0], 413)
+    fetch(f"/v1/videos/{VIDEO}/request", b"", X_Forwarded_For="203.0.113.5", X_Real_IP="6.6.6.6")
+    check("only the proxy says who is calling", redis("--scan", "--pattern", "limit:*"), "limit:request:203.0.113.5")
+    sql(f"DELETE FROM videos WHERE id = '{VIDEO}'")
+    redis("FLUSHALL")
+
     check("channels", [c["handle"] for c in call("GET", "/v1/channels")[1]], ["@xqc_reacts", "@xqcow"])
     check("unknown video", segments()["status"], "unknown")
     check("bad id", call("GET", "/v1/videos/nope/segments")[0], 400)

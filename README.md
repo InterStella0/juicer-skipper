@@ -35,7 +35,7 @@ cp .env.example .env     # then fill in the three secrets
 docker compose up -d --build
 ```
 
-The site and API are at http://localhost:8090. As soon as the worker starts, it also analyses recent reaction uploads. To run everything else without it, use `docker compose up -d web`.
+The site and API are at http://localhost:8090. As soon as the worker starts, it also analyses recent reaction uploads. To run everything else without it, use `docker compose up -d nginx`.
 
 | Command | What it does |
 |---|---|
@@ -76,20 +76,28 @@ It talks to `http://localhost:8090` unless you build with `API_URL=https://your-
 | `crates/core` | Types shared by both |
 | `extension` | The browser extension (WXT) |
 | `web` | The website (Astro) |
+| `nginx` | The only way in: serves the website and passes API requests on |
 
 ## Tests
+
+GitHub Actions runs all of these on every pull request and on every push to `main`.
+
+| Tests | Command |
+|---|---|
+| Unit: detector and API rules | `cargo test --workspace` |
+| Unit: skipping and recording | `npm test` in `extension/` |
+| Integration: nginx, API, database and cache | `docker compose up -d --build --wait nginx && docker compose stop worker && python3 tests/api.py` |
+| End to end: the extension in Chromium | `npm run build && npx playwright install chromium && npm run e2e` in `extension/` |
+| End to end: the extension in Firefox | `npm run build && npm run e2e:firefox` in `extension/` (needs Docker) |
+
+The end-to-end tests use a stand-in for YouTube's page, so they won't notice when YouTube changes. `tests/api.py` empties the Redis cache and restarts the API, so don't point it at production.
+
+No Rust on your computer? Run it in a container:
 
 ```sh
 docker build -t juicer-skipper-dev -f docker/dev.Dockerfile docker
 docker run --rm -v "$PWD:/src" -v juicer-skipper-cargo:/cargo juicer-skipper-dev cargo test
-
-cd extension && npm test && npm run check       # logic and types
-npm run build && npx playwright install chromium && npm run e2e
-
-docker compose up -d --wait web && docker compose stop worker && python3 tests/api.py
 ```
-
-`tests/api.py` empties the Redis cache and restarts the API, so don't point it at production.
 
 ## Deploy
 
