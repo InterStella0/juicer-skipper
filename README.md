@@ -1,43 +1,104 @@
-# juicer-skipper
+# Juicer Skipper
 
-A browser extension that automatically skips a YouTube video every time xQc talks.
+A browser extension that skips the parts of xQc reaction videos where the video is paused and he talks. Chrome and Firefox.
 
-> **Status: planning.** There is no working extension here yet. Everything below describes the intended design.
+> **Status: working, not released.** It runs on your own machine. It is not in the browser stores and there is no public server yet.
 
-## How it will work
+## How it works
 
-1. **Enroll a voice.** Mark a stretch of a video where xQc is talking. The extension saves a voiceprint in your browser.
-2. **Watch.** The extension listens to the video's audio and compares each voice it hears with the saved one.
-3. **Skip.** When the voice matches, the video moves ahead until someone else is talking.
+1. **The server analyses each video once.** It only looks at videos on xQc's channels with "React" in the title.
+2. **The extension gets the times.** It jumps over sure pauses, offers a Skip button for likely ones, and leaves him talking over a playing video alone unless you ask.
+3. **Viewers can improve it.** If they agree to share, their skips and undos adjust the results.
 
-No voiceprint will ship with the extension. You enroll the voice yourself, so it can work for any speaker.
+A pause has to pass two tests, four times a second:
 
-## Goals
+| Question | How it is answered |
+|---|---|
+| Is the video paused? | The source picture is frozen, or drifts at one steady rate because an editor added a slow zoom |
+| Is xQc talking? | The sound matches his voiceprint |
 
-- Recognise voices on your device, without sending audio anywhere
-- Request access to YouTube only
-- Offer both jumping ahead and muted fast-forward
-- Support Chrome first, then Firefox
+The automatic captions raise or lower the confidence. The rules are in [`detect.rs`](crates/worker/src/detect.rs), and what viewers' skips can change is in [`rules.rs`](crates/api/src/rules.rs).
 
-## Expected limitations
+### Known limits
 
-- The extension has to hear a voice before it can recognise it, so the start of each remark may still play.
-- Very short remarks may get through.
-- Talking over the original video will be harder to detect than talking while it is paused.
-- Similar voices may cause false skips.
+- A skip can end a second or two late when the picture barely moves after the video resumes.
+- Talking over a web page or still image can count as a pause.
+- Reactions without "React" in the title are missed.
+- How many pauses it misses has not been measured. On three videos not used for tuning, five frames from each of 50 automatic skips were checked by eye; one ran about 1.5 seconds into the source.
 
-## Roadmap
+## Run it
 
-- [ ] Chrome prototype: capture audio and detect speech
-- [ ] Voice enrollment and matching
-- [ ] Skip and fast-forward controls
-- [ ] Firefox audio capture (Firefox has no `tabCapture` API)
-- [ ] Chrome Web Store and Firefox Add-ons releases
+You need Docker, and a voiceprint (see below).
+
+```sh
+cp .env.example .env     # then fill in the three secrets
+docker compose up -d --build
+```
+
+The site and API are at http://localhost:8090. As soon as the worker starts, it also analyses recent reaction uploads. To run everything else without it, use `docker compose up -d web`.
+
+| Command | What it does |
+|---|---|
+| `docker compose run --rm worker analyze <video-id>` | Analyses one video and prints the result |
+| `docker compose logs -f worker` | Shows what is being analysed |
+| `docker compose stop worker` | Stops all downloads and analysis |
+
+### Make a voiceprint
+
+Find a stretch of at least 5 seconds where only the target speaker talks, and give its start and end in seconds:
+
+```sh
+touch data/voiceprint.txt
+docker compose run --rm -v ./data/voiceprint.txt:/voice/voiceprint.txt worker enrol xeEUPV25hcI 224 272
+```
+
+A voiceprint is biometric data about a real person. `data/` is ignored by git; keep it private.
+
+### Install the extension
+
+```sh
+cd extension
+npm install
+npm run build
+```
+
+- **Chrome:** open `chrome://extensions`, turn on Developer mode, choose Load unpacked and pick `extension/.output/chrome-mv3`.
+- **Firefox:** open `about:debugging#/runtime/this-firefox`, choose Load Temporary Add-on and pick `extension/.output/firefox-mv3/manifest.json`.
+
+It talks to `http://localhost:8090` unless you build with `API_URL=https://your-domain`.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `crates/worker` | Downloads, analyses and deletes videos. The only part that contacts YouTube |
+| `crates/api` | Public API, job queue, review endpoints (Poem, Postgres, Redis as a cache) |
+| `crates/core` | Types shared by both |
+| `extension` | The browser extension (WXT) |
+| `web` | The website (Astro) |
+
+## Tests
+
+```sh
+docker build -t juicer-skipper-dev -f docker/dev.Dockerfile docker
+docker run --rm -v "$PWD:/src" -v juicer-skipper-cargo:/cargo juicer-skipper-dev cargo test
+
+cd extension && npm test && npm run check       # logic and types
+npm run build && npx playwright install chromium && npm run e2e
+
+docker compose up -d --wait web && docker compose stop worker && python3 tests/api.py
+```
+
+`tests/api.py` empties the Redis cache and restarts the API, so don't point it at production.
+
+## Deploy
+
+See [docs/deploy.md](docs/deploy.md).
 
 ## Disclaimer
 
-This is an unofficial project. It is not affiliated with or endorsed by xQc, YouTube or Google.
+This is an unofficial project. It is not affiliated with or endorsed by xQc, YouTube or Google. YouTube's terms do not allow downloading videos or automated access without permission, and the worker does both. Running it is your decision and your risk.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE).
