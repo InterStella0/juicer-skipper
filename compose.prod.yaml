@@ -1,10 +1,52 @@
-# docker compose -f compose.yaml -f compose.prod.yaml up -d --build
+# Production, deployed by Dokploy. Point the domain at the service `nginx`, port 80.
+# No host ports are published, and the database is the central PostgreSQL in DATABASE_URL.
+# The worker is not here: see compose.worker.yaml.
 services:
-  web:
-    ports: !override ["80:80", "443:443", "443:443/udp"]
+  # The only way in: serves the site and passes API requests on.
+  nginx:
+    image: juicer-skipper-nginx:latest
+    build:
+      context: .
+      target: nginx
+      args:
+        SITE_URL: ${SITE_URL:?set it to the public address, such as https://example.com}
+        PUBLIC_CONTACT_EMAIL: ${CONTACT_EMAIL:-}
     environment:
-      SITE_ADDRESS: ${DOMAIN:?set it in .env}
-    volumes: ["caddy:/data"]
+      # Dokploy also puts this service on a network shared with other apps, where `api` could be theirs.
+      API_ADDRESS: juicer-skipper-api:3000
+    expose: ["80"]
+    depends_on: [api]
+    restart: unless-stopped
 
-volumes:
-  caddy:
+  api:
+    image: juicer-skipper-api:latest
+    build: { context: ., target: api }
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?set it to the central PostgreSQL}
+      REDIS_URL: redis://redis
+      WORKER_TOKEN: ${WORKER_TOKEN:?set it}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?set it}
+      ANALYSIS_PAUSED: ${ANALYSIS_PAUSED:-false}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    networks:
+      default:
+        aliases: [juicer-skipper-api]
+    depends_on:
+      redis: { condition: service_healthy }
+    restart: unless-stopped
+
+  redis:
+    image: redis:8-alpine
+    command: redis-server --save "" --maxmemory 128mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 20
+    restart: unless-stopped
+
+networks:
+  default:
+    # Pinned because PostgreSQL lets this stack in by subnet. Keep pg_hba.conf in step.
+    ipam:
+      config:
+        - subnet: ${SKIPPER_SUBNET:?set it to an unused range, and allow it in pg_hba.conf}

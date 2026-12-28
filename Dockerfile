@@ -1,4 +1,4 @@
-# Targets: api, worker, web
+# Targets: nginx (with the site inside), api, worker
 FROM rust:1-slim-trixie AS rust
 RUN apt-get update \
  && apt-get install -y --no-install-recommends g++ pkg-config ca-certificates curl bzip2 \
@@ -7,13 +7,19 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates crates
 COPY migrations migrations
+
+# Built apart, so the server never compiles the worker.
+FROM rust AS build-api
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/src/target \
-    cargo build --release --locked && mkdir /out && cp target/release/api target/release/worker /out/
+    cargo build --release --locked -p api && cp target/release/api /usr/local/bin/api
+
+FROM rust AS build-worker
+RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/src/target \
+    cargo build --release --locked -p worker && cp target/release/worker /usr/local/bin/worker
 
 FROM debian:trixie-slim AS api
-COPY --from=rust /out/api /usr/local/bin/api
+COPY --from=build-api /usr/local/bin/api /usr/local/bin/api
 USER nobody
-EXPOSE 3000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=20s \
     CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/3000 && printf 'GET /healthz HTTP/1.0\\r\\n\\r\\n' >&3 && head -1 <&3 | grep -q 200"]
 CMD ["api"]
@@ -31,7 +37,7 @@ RUN mkdir /models
 ADD --chmod=644 --checksum=sha256:ad4a1802485d8b34c722d2a9d04249662f2ece5d28a7a039063ca22f515a789e \
     https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/nemo_en_titanet_small.onnx \
     /models/voice.onnx
-COPY --from=rust /out/worker /usr/local/bin/worker
+COPY --from=build-worker /usr/local/bin/worker /usr/local/bin/worker
 RUN useradd --create-home --uid 1000 worker && install -d -o worker /scratch
 USER worker
 ENV VOICE_MODEL=/models/voice.onnx VOICEPRINT=/voice/voiceprint.txt SCRATCH_DIR=/scratch
@@ -47,6 +53,9 @@ ARG SITE_URL PUBLIC_CONTACT_EMAIL
 ENV SITE_URL=$SITE_URL PUBLIC_CONTACT_EMAIL=$PUBLIC_CONTACT_EMAIL ASTRO_TELEMETRY_DISABLED=1
 RUN npm run build
 
-FROM caddy:2-alpine AS web
-COPY deploy/Caddyfile /etc/caddy/Caddyfile
+FROM nginx:stable-alpine AS nginx
+ENV API_ADDRESS=api:3000 ROBOTS=all NGINX_ENVSUBST_FILTER='^(API_ADDRESS|ROBOTS)$'
+COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=site /web/dist /srv
+HEALTHCHECK --interval=5s --timeout=3s --start-period=10s \
+    CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1/robots.txt"]

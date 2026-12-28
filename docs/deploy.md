@@ -6,35 +6,70 @@
 - **The voiceprint is biometric data.** Laws such as Illinois's BIPA name voiceprints explicitly. Get legal advice, and consider asking xQc's team for permission.
 - Set `CONTACT_EMAIL` so removal requests don't have to be public.
 
-## Server
+## How it fits together
 
-1. Point the domain's DNS at the server, and open ports 80 and 443.
-2. Copy `.env.example` to `.env`. Fill in the secrets, `DOMAIN`, `SITE_URL` and `CONTACT_EMAIL`.
-3. Start it. Caddy gets the certificate by itself.
+| File | Where | What |
+|---|---|---|
+| `compose.yaml` | Your computer | Everything, with its own database |
+| `compose.staging.yaml` | Staging server | Site and API on a host port, hidden from search engines |
+| `compose.prod.yaml` | Production server | Site and API, no host ports |
+| `compose.worker.yaml` | Any always-on machine | The worker by itself |
 
-```sh
-docker compose -f compose.yaml -f compose.prod.yaml up -d --build web
-```
+In production, requests go Traefik (Dokploy) → `nginx` (port 80), which serves the site itself and passes API requests to `api`. Nothing else can be reached from outside. Traefik handles HTTPS. Staging and production use the central PostgreSQL, not a database of their own.
 
-That starts everything except the worker.
+## Staging and production
+
+1. Generate a password, then create the role and database on that server's PostgreSQL. The API creates its tables when it starts.
+
+   ```sql
+   CREATE ROLE juicer_skipper LOGIN PASSWORD '...';
+   CREATE DATABASE juicer_skipper OWNER juicer_skipper;
+   ```
+
+2. Let the stack in by its subnet in `pg_hba.conf`, then reload PostgreSQL. Pick a private range that nothing else on that server uses, and keep it out of this repository.
+
+   ```
+   host juicer_skipper juicer_skipper SUBNET scram-sha-256
+   ```
+
+3. In Dokploy, add a compose service for this repository, with `compose.staging.yaml` or `compose.prod.yaml` as its compose path.
+4. Set its environment:
+
+   | Variable | Value |
+   |---|---|
+   | `DATABASE_URL` | `postgres://juicer_skipper:PASSWORD@host.docker.internal:5432/juicer_skipper` |
+   | `SKIPPER_SUBNET` | The range you allowed in step 2 |
+   | `SITE_URL` | The public address, such as `https://example.com` |
+   | `WORKER_TOKEN`, `ADMIN_TOKEN` | `openssl rand -hex 32` for each, different on staging and production |
+   | `CONTACT_EMAIL` | Shown on the privacy and support pages |
+   | `STAGING_PORT` | Staging only, 3110 unless set |
+
+5. Production: point the domain at the service `nginx`, port 80. Staging: proxy its domain to `STAGING_PORT`.
 
 ## Worker
 
-The worker only makes outgoing connections, so it can run on a different machine, such as one at home. YouTube often refuses addresses that belong to hosting companies.
+The worker only makes outgoing connections. Run it away from the production server if you can: YouTube often refuses addresses that belong to hosting companies, and analysis is the only heavy part.
 
-On that machine, put `API_URL`, `WORKER_TOKEN` and the other secrets in `.env`, add the voiceprint, then run:
+Put this in `worker.env`, which git ignores:
 
 ```sh
-docker compose up -d --build --no-deps worker
+API_URL=https://example.com
+WORKER_TOKEN=            # the same value as on that site
+VOICEPRINT_FILE=/full/path/to/voiceprint.txt
 ```
+
+```sh
+docker compose -f compose.worker.yaml --env-file worker.env up -d --build
+```
+
+It uses about 1 GB of memory and 4 threads while analysing. `VOICE_THREADS` and `WORKER_MEMORY` change the limits.
 
 ## Running it
 
 | Task | Command |
 |---|---|
-| Stop all analysis | Set `ANALYSIS_PAUSED=true` in `.env`, then `up -d api` |
-| Back up | `docker compose exec -T postgres pg_dump -U skipper skipper \| gzip > backup.sql.gz` |
-| Restore into an empty database | `gunzip -c backup.sql.gz \| docker compose exec -T postgres psql -U skipper skipper` |
+| Stop all analysis | Set `ANALYSIS_PAUSED=true` and redeploy |
+| Back up | Include the `juicer_skipper` database in the server's PostgreSQL backups. A replica is not a backup |
 | Spots viewers skip that we missed | `curl -H "Authorization: Bearer $ADMIN_TOKEN" https://DOMAIN/admin/missed` |
 | Hide a wrong skip | `curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" --json '"rejected"' https://DOMAIN/admin/segments/ID/review` |
 | Analyse a video again | `curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" https://DOMAIN/admin/videos/ID/reanalyse` |

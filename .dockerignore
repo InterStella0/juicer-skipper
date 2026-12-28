@@ -4,7 +4,7 @@
 !crates
 !migrations
 !web
-!deploy
+!nginx
 web/node_modules
 web/dist
 web/.astro

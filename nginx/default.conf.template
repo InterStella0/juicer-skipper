@@ -1,0 +1,65 @@
+# The only way in. Serves the site and passes API requests on.
+# The image fills in ${API_ADDRESS} and ${ROBOTS} when it starts.
+
+upstream api {
+    zone api 64k;
+    resolver 127.0.0.11 valid=5s;
+    # Looked up again as it runs, so replacing the API container needs no restart here.
+    server ${API_ADDRESS} resolve;
+    keepalive 16;
+}
+
+map $uri $cache {
+    ~^/_astro/ "public, max-age=31536000, immutable";
+}
+
+server {
+    listen 80;
+    server_tokens off;
+    # Behind HTTPS, nginx would otherwise redirect to its own http:// address.
+    absolute_redirect off;
+
+    # Both would record IP addresses, which the privacy page says are not kept.
+    access_log off;
+    error_log /dev/stderr crit;
+
+    # Traefik says who the visitor is. Only a private address, such as Traefik's, is believed.
+    set_real_ip_from 10.0.0.0/8;
+    set_real_ip_from 172.16.0.0/12;
+    set_real_ip_from 192.168.0.0/16;
+    set_real_ip_from 100.64.0.0/10;
+    set_real_ip_from fc00::/7;
+    real_ip_header X-Forwarded-For;
+    real_ip_recursive on;
+
+    client_max_body_size 2m;
+    charset utf-8;
+    gzip on;
+    gzip_vary on;
+    gzip_proxied any;
+    gzip_min_length 1000;
+    gzip_types text/css text/javascript application/javascript application/json application/xml text/xml image/svg+xml;
+
+    add_header X-Robots-Tag "${ROBOTS}" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+    add_header Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'self'" always;
+    add_header Cache-Control $cache;
+
+    location ~ ^/(v1|internal|admin)/|^/healthz$ {
+        proxy_pass http://api;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        # Replaces whatever the visitor sent, because the API believes these.
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header Forwarded "";
+    }
+
+    location / {
+        root /srv;
+        try_files $uri $uri/ =404;
+        error_page 404 /404.html;
+    }
+}

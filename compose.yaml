@@ -1,10 +1,11 @@
 name: juicer-skipper
 
 services:
-  web:
+  # The only service with a port. Serves the site and passes API requests on.
+  nginx:
     build:
       context: .
-      target: web
+      target: nginx
       args:
         SITE_URL: ${SITE_URL:-http://localhost:8090}
         PUBLIC_CONTACT_EMAIL: ${CONTACT_EMAIL:-}
@@ -29,7 +30,7 @@ services:
     build: { context: ., target: worker }
     init: true
     environment:
-      API_URL: ${API_URL:-http://api:3000}
+      API_URL: http://api:3000
       WORKER_TOKEN: ${WORKER_TOKEN:?set it in .env}
       VOICE_THREADS: ${VOICE_THREADS:-4}
     volumes:
