@@ -70,7 +70,8 @@ export class Session {
       if (this.offered !== decision.segment.id) {
         this.offered = decision.segment.id;
         const { segment, to } = decision;
-        this.overlay.show('Paused to talk?', 'Skip', () =>
+        const text = segment.kind === 'talk_over' ? 'Talking over it?' : 'Paused to talk?';
+        this.overlay.show(text, 'Skip', () =>
           this.jump(segment, this.element.currentTime, to, 'manual_skip'),
         );
       }
@@ -84,7 +85,7 @@ export class Session {
     this.offered = null;
     this.recorder.add(kind, from, to, segment.id);
     this.seekTo(to);
-    this.overlay.show(`Skipped ${Math.round(to - from)} seconds`, 'Undo', () => {
+    this.overlay.show(`Skipped ${Math.round(to - from)}s`, 'Undo', () => {
       this.skipper.keep(segment);
       this.recorder.add('undo', from, to, segment.id);
       this.seekTo(from);

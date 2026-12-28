@@ -8,7 +8,8 @@ export const videoIdFromUrl = (url = location.href): string | null => {
 export const player = () => document.querySelector<HTMLElement>('#movie_player');
 export const videoElement = () =>
   document.querySelector<HTMLVideoElement>('#movie_player video.html5-main-video');
-export const progressBar = () => document.querySelector<HTMLElement>('.ytp-progress-list');
+/** The whole bar. `.ytp-progress-list` is only one chapter of it. */
+export const progressBar = () => document.querySelector<HTMLElement>('.ytp-progress-bar');
 export const adShowing = () => player()?.classList.contains('ad-showing') ?? false;
 
 /**

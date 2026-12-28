@@ -62,11 +62,19 @@ test('skips a pause, and Undo goes back for good', async () => {
   const page = await open();
   await expect(page.locator('.juicer-skipper-mark')).toHaveCount(3);
   await playFrom(page, 9);
-  await expect(panel(page)).toContainText('Skipped 20 seconds');
+  await expect(panel(page)).toContainText('Skipped 20s');
   expect(await time(page)).toBeGreaterThan(29.8);
   await panel(page).getByRole('button', { name: 'Undo' }).click();
   await page.waitForTimeout(1000);
   expect(await time(page)).toBeLessThan(13);
+});
+
+test('places markers along the whole bar, not one chapter', async () => {
+  const page = await open();
+  await expect(page.locator('.juicer-skipper-mark')).toHaveCount(3);
+  const bar = (await page.locator('.ytp-progress-bar').boundingBox())!;
+  const last = (await page.locator('.juicer-skipper-mark').last().boundingBox())!;
+  expect((last.x - bar.x) / bar.width).toBeCloseTo(80 / 120, 2);
 });
 
 test('offers a button when unsure, and leaves talk-over alone', async () => {
@@ -80,6 +88,25 @@ test('offers a button when unsure, and leaves talk-over alone', async () => {
   await playFrom(page, 79);
   await page.waitForTimeout(2000);
   expect(await time(page)).toBeLessThan(85);
+});
+
+test('asks at every pause when set to ask', async () => {
+  const id = (await welcome()).url().split('/')[2];
+  const page = await open();
+  await expect(page.locator('.juicer-skipper-mark')).toHaveCount(3);
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${id}/popup.html`);
+  await expect(popup.getByRole('radio', { name: 'Auto' })).toBeChecked();
+  await popup.getByRole('radio', { name: 'Ask me' }).check();
+  await popup.reload();
+  await expect(popup.getByRole('radio', { name: 'Ask me' })).toBeChecked();
+  await page.bringToFront();
+  await playFrom(page, 9);
+  await expect(panel(page)).toContainText('Paused to talk?');
+  expect(await time(page)).toBeLessThan(15);
+  await panel(page).getByRole('button', { name: 'Skip' }).click();
+  await expect(panel(page)).toContainText('Skipped');
+  expect(await time(page)).toBeGreaterThan(29.8);
 });
 
 test('never contacts the server about other channels', async () => {

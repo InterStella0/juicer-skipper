@@ -2,32 +2,53 @@
 @import '@fontsource/poppins/latin-600.css';
 
 :root {
-  --mango: #ffb61e;
-  --aubergine: #2a1038;
-  --raspberry: #c9184f;
-  --lilac: #f3ecf7;
+  --pink: #cca3a2;
+  color-scheme: light dark;
+  --hero: var(--pink);
+  --title: #2a1038;
+  --bg: #fff;
+  --text: #2a1038;
+  --muted: #62506d;
+  --line: #2a1038;
+  --fill: #2a1038;
+  --on-fill: #fff;
+  --link: #c9184f;
+}
+/* Neutral like YouTube's own dark theme; pink only for things to press or notice. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --hero: #0f0f0f;
+    --title: #f1f1f1;
+    --bg: #1c1c1c;
+    --text: #f1f1f1;
+    --muted: #aaa;
+    --line: #3f3f3f;
+    --fill: #f0b6b5;
+    --on-fill: #0f0f0f;
+    --link: #f0b6b5;
+  }
 }
 * { box-sizing: border-box; }
 body {
   margin: 0;
-  background: #fff;
-  color: var(--aubergine);
+  background: var(--bg);
+  color: var(--text);
   font: 400 14px/1.5 Poppins, sans-serif;
 }
 h1, h2 { margin: 0; font-weight: 600; line-height: 1.2; }
 p { margin: 0; }
-a { color: var(--raspberry); }
+a { color: var(--link); }
 button {
   min-height: 44px;
   padding: 0 20px;
-  border: 2px solid var(--aubergine);
+  border: 2px solid var(--line);
   border-radius: 6px;
-  background: #fff;
-  color: var(--aubergine);
+  background: var(--bg);
+  color: var(--text);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
 }
-button[data-main] { background: var(--aubergine); color: #fff; }
-input { accent-color: var(--raspberry); }
-:focus-visible { outline: 3px solid var(--raspberry); outline-offset: 2px; }
+button[data-main] { background: var(--fill); color: var(--on-fill); }
+input { accent-color: var(--link); }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }

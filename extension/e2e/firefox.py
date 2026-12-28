@@ -163,9 +163,11 @@ def run(session, addon):
 
     go()
     until("markers", lambda: marks() == 3)
-    check("markers on the progress bar", True)
+    place = js("""const x = (s) => [...document.querySelectorAll(s)].at(-1).getBoundingClientRect();
+        const bar = x('.ytp-progress-bar'); return (x('.juicer-skipper-mark').left - bar.left) / bar.width""")
+    check("markers along the whole progress bar", abs(place - 80 / 120) < 0.01)
     play(9)
-    until("the skip", lambda: "Skipped 20 seconds" in panel())
+    until("the skip", lambda: "Skipped 20s" in panel())
     check("skips a pause", now() > 29.8)
     press()
     time.sleep(1)

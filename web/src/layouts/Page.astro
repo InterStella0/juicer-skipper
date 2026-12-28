@@ -6,7 +6,7 @@ interface Props {
   title: string;
   description: string;
   /** Colour behind the navigation. */
-  tone?: 'mango' | 'plain';
+  tone?: 'pink' | 'plain';
   schema?: object;
 }
 const { title, description, tone = 'plain', schema } = Astro.props;
@@ -29,14 +29,15 @@ const links = [
     <link rel="canonical" href={url} />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="sitemap" href="/sitemap-index.xml" />
-    <meta name="theme-color" content="#ffb61e" />
+    <meta name="theme-color" content="#cca3a2" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0f0f0f" media="(prefers-color-scheme: dark)" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={name} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={url} />
     <meta property="og:image" content={image} />
-    <meta property="og:image:alt" content="A video timeline with its pauses marked, titled: He pauses. You don’t." />
+    <meta property="og:image:alt" content="A video timeline with its pauses marked, titled: He yaps, skips." />
     <meta name="twitter:card" content="summary_large_image" />
     {schema && <script type="application/ld+json" set:html={JSON.stringify(schema).replaceAll('<', '\\u003c')} />}
   </head>
@@ -52,9 +53,9 @@ const links = [
     </header>
     <main id="main"><slot /></main>
     <footer>
-      <p>Juicer Skipper is an unofficial project. It is not affiliated with or endorsed by xQc, YouTube or Google.</p>
+      <p>Unofficial. Not affiliated with xQc, YouTube or Google.</p>
       <ul>
-        <li><a href="/support/">Support and removal requests</a></li>
+        <li><a href="/support/">Support and removals</a></li>
         <li><a href={repo}>Source code</a></li>
       </ul>
     </footer>
@@ -70,9 +71,9 @@ const links = [
     gap: 8px 32px;
     padding: 20px var(--gutter);
   }
-  header.mango { background: var(--mango); }
+  header.pink { background: var(--hero); }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; }
-  .mango .brand img { border-radius: 7px; outline: 2px solid var(--aubergine); }
+  .pink .brand img { border-radius: 7px; outline: 2px solid var(--line); }
   nav { display: flex; gap: 24px; }
   header a { color: inherit; text-decoration: none; padding-block: 8px; }
   nav a:hover, nav a[aria-current] { text-decoration: underline; text-decoration-thickness: 2px; }
@@ -82,11 +83,11 @@ const links = [
     justify-content: space-between;
     gap: 20px 48px;
     padding: 44px var(--gutter);
-    background: var(--aubergine);
-    color: #e6d9ee;
+    background: var(--footer);
+    color: var(--on-footer);
     font-size: 15px;
   }
   footer p { max-width: 52ch; }
   footer ul { display: grid; gap: 6px; padding: 0; list-style: none; }
-  footer a { color: var(--mango); }
+  footer a { color: var(--pink); }
 </style>

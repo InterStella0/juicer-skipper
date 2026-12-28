@@ -1,7 +1,10 @@
 import { storage } from 'wxt/utils/storage';
 
+/** Skip pauses, offer a button at each one, or do nothing. */
+export type Mode = 'auto' | 'ask' | 'off';
+
 export interface Settings {
-  enabled: boolean;
+  mode: Mode;
   /** Also skip talking over a playing video, which loses some of that video. */
   skipTalkOver: boolean;
   /** Leave remarks shorter than this alone. */
@@ -11,13 +14,23 @@ export interface Settings {
 }
 
 export const defaults: Settings = {
-  enabled: true,
+  mode: 'auto',
   skipTalkOver: false,
   minSeconds: 2,
   shareSkips: null,
 };
 
-export const settings = storage.defineItem<Settings>('local:settings', { fallback: defaults });
+/** Version 1 had an on/off switch. New installs also pass through here, already with a mode. */
+export const fromSwitch = ({ enabled, ...rest }: any): Settings => ({
+  mode: enabled === false ? 'off' : 'auto',
+  ...rest,
+});
+
+export const settings = storage.defineItem<Settings>('local:settings', {
+  fallback: defaults,
+  version: 2,
+  migrations: { 2: fromSwitch },
+});
 
 interface Client {
   id: string;

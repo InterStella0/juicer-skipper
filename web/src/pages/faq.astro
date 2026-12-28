@@ -6,23 +6,25 @@ const listed = stores.chrome || stores.firefox;
 
 <Page
   title="Questions about Juicer Skipper"
-  description="Answers about Juicer Skipper: which videos work, why a video has no skips, how to undo a skip, and what data it uses."
+  description="Which videos work, why some have no skips, and how to undo one."
 >
   <article class="article">
     <h1>Questions</h1>
-    <h2>Which videos does it work on?</h2>
-    <p>Videos on xQc’s own YouTube channels with “React” in the title. It does nothing anywhere else.</p>
-    <h2>Why are there no skips on this video?</h2>
-    <p>It may not have been analysed yet. Opening a video adds it to the queue, and the skips appear by themselves when it is ready. Longer videos take several minutes. Some videos simply have no pauses.</p>
-    <h2>It skipped something I wanted to see</h2>
-    <p>Press Undo on the player within six seconds, or drag back to that spot. It won’t skip the same part again while the video is open.</p>
-    <h2>Can it skip all of his talking?</h2>
-    <p>Yes. Turn on “Skip talking over the video too” in the extension’s menu. You will miss parts of the original video, which is why it is off by default.</p>
-    <h2>Does it work with other streamers?</h2>
-    <p>Not yet. It has to learn each person’s voice first.</p>
+    <h2>Which videos work?</h2>
+    <p>Videos on xQc’s channels with “React” in the title.</p>
+    <h2>Why are there no skips?</h2>
+    <p>The video may still be in the queue. Skips appear when it’s ready, usually within minutes. Some videos have no pauses.</p>
+    <h2>It skipped something I wanted</h2>
+    <p>Press Undo, or drag back. It won’t skip that part again while the video is open.</p>
+    <h2>Can it ask first?</h2>
+    <p>Yes. Pick “Ask me” in the menu, and every pause gets a Skip button instead.</p>
+    <h2>Can it skip all his talking?</h2>
+    <p>Yes. Turn on “Skip talking over the video” in the menu. You’ll miss some of the video.</p>
+    <h2>Other streamers?</h2>
+    <p>Not yet.</p>
     <h2>Does it block ads?</h2>
-    <p>No. It waits until an ad has finished.</p>
+    <p>No.</p>
     <h2>Is it free?</h2>
-    <p>Yes, and the source code is public.{!listed && ' It isn’t in the browser stores yet, so for now you install it yourself.'}</p>
+    <p>Yes, and open source.{!listed && ' It isn’t in the browser stores yet.'}</p>
   </article>
 </Page>

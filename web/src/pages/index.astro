@@ -18,37 +18,37 @@ const schema = {
 const listed = stores.chrome || stores.firefox;
 ---
 
-<Page title="Juicer Skipper: skip the pauses in xQc reaction videos" {description} {schema} tone="mango">
+<Page title="Juicer Skipper: skip the pauses in xQc reaction videos" {description} {schema} tone="pink">
   <section class="hero">
-    <h1>He pauses.<br />You don’t.</h1>
-    <p>Juicer Skipper is a free browser extension for xQc reaction videos on YouTube. When the video is paused and he talks, it jumps to where the video starts again.</p>
+    <h1>He yaps,<br /><span>skips.</span></h1>
+    <p>Skips the parts of xQc reaction videos where he pauses to talk. Free, for Chrome and Firefox.</p>
     <Reel />
   </section>
 
   <section class="behaviour">
-    <h2>What gets skipped, and what doesn’t</h2>
+    <h2>What it does</h2>
     <dl>
       <div>
-        <dt>The video is paused and he talks</dt>
-        <dd>Skipped. Press Undo on the player to go back.</dd>
+        <dt>He pauses to talk</dt>
+        <dd>Skipped. Undo takes you back.</dd>
       </div>
       <div>
-        <dt>He talks while the video plays</dt>
-        <dd>Left alone, so you don’t miss the original. You can turn skipping on for these too.</dd>
+        <dt>He talks over the video</dt>
+        <dd>Left alone, unless you turn it on.</dd>
       </div>
       <div>
-        <dt>It might be a pause</dt>
-        <dd>A Skip button appears and you decide.</dd>
+        <dt>Not sure</dt>
+        <dd>You get a Skip button.</dd>
       </div>
       <div>
-        <dt>He is gaming, not reacting</dt>
-        <dd>Nothing happens. Only videos with “React” in the title are checked.</dd>
+        <dt>No “React” in the title</dt>
+        <dd>Ignored.</dd>
       </div>
     </dl>
   </section>
 
   <section class="install" id="install">
-    <h2>Get Juicer Skipper</h2>
+    <h2>Install</h2>
     {listed ? (
       <div class="actions">
         {stores.chrome && <a class="button" href={stores.chrome}>Add to Chrome</a>}
@@ -56,15 +56,17 @@ const listed = stores.chrome || stores.firefox;
       </div>
     ) : (
       <>
-        <p>It isn’t in the Chrome or Firefox stores yet. Until then, you can build it from the source code and load it yourself.</p>
-        <div class="actions"><a class="button" href={`${repo}#install-the-extension`}>Read the install steps</a></div>
+        <p>Not in the browser stores yet, so you build it yourself.</p>
+        <div class="actions"><a class="button" href={`${repo}#install-the-extension`}>Install steps</a></div>
       </>
     )}
   </section>
 </Page>
 
 <style>
-  .hero { display: grid; gap: 26px; padding-block: clamp(28px, 6vw, 80px) 56px; background: var(--mango); }
+  .hero { display: grid; gap: 26px; padding-block: clamp(28px, 6vw, 80px) 56px; background: var(--hero); }
+  .hero h1 { color: var(--title); }
+  .hero h1 span { color: var(--accent); }
   .hero > h1, .hero > p { padding-inline: var(--gutter); }
   .hero > p { max-width: calc(58ch + 2 * var(--gutter)); font-size: 1.15rem; margin-bottom: 26px; }
   .behaviour { display: grid; gap: 40px; padding: clamp(64px, 9vw, 120px) var(--gutter); }
@@ -75,11 +77,11 @@ const listed = stores.chrome || stores.firefox;
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
     gap: 6px 40px;
     padding-block: 22px;
-    border-top: 2px solid var(--aubergine);
+    border-top: 2px solid var(--line);
   }
   dt { font-size: 1.25rem; font-weight: 600; line-height: 1.35; }
   dd { max-width: 52ch; }
-  .install { display: grid; gap: 20px; padding: clamp(56px, 7vw, 96px) var(--gutter); background: var(--lilac); }
+  .install { display: grid; gap: 20px; padding: clamp(56px, 7vw, 96px) var(--gutter); background: var(--panel); }
   .install p { max-width: 56ch; }
   .actions { display: flex; flex-wrap: wrap; gap: 14px; }
   @media (max-width: 720px) { .behaviour dl div { grid-template-columns: 1fr; } }
