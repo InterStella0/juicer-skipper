@@ -92,7 +92,8 @@ try:
     sql(f"DELETE FROM videos WHERE id = '{VIDEO}'")
     redis("FLUSHALL")
 
-    check("channels", [c["handle"] for c in call("GET", "/v1/channels")[1]], ["@xqc_reacts", "@xqcow"])
+    handles = {c["handle"] for c in call("GET", "/v1/channels")[1]}
+    check("channels", (len(handles), {"@xqcow", "@xqc_reacts", "@dragonaire"} <= handles), (15, True))
     check("unknown video", segments()["status"], "unknown")
     check("bad id", call("GET", "/v1/videos/nope/segments")[0], 400)
     check("worker needs a token", call("POST", "/internal/lease")[0], 401)
