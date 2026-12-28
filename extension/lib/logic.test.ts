@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Recorder } from './recorder';
-import { defaults, type Settings } from './settings';
+import { defaults, fromSwitch, type Settings } from './settings';
 import { Skipper } from './skipper';
 import type { Segment, VideoSegments } from './types';
 
@@ -31,8 +31,22 @@ describe('Skipper', () => {
     expect(skipper(over, { skipTalkOver: true }).at(12).do).toBe('skip');
   });
 
+  it('only offers a button when set to ask', () => {
+    const over = segment({ kind: 'talk_over', action: 'marker' });
+    expect(skipper(segment(), { mode: 'ask' }).at(12).do).toBe('offer');
+    expect(skipper(over, { mode: 'ask' }).at(12).do).toBe('nothing');
+    expect(skipper(over, { mode: 'ask', skipTalkOver: true }).at(12).do).toBe('offer');
+  });
+
+  it('keeps the choice made with the old on/off switch', () => {
+    const { mode, ...rest } = defaults;
+    expect(fromSwitch({ ...rest, enabled: true })).toEqual({ ...defaults, mode: 'auto' });
+    expect(fromSwitch({ ...rest, enabled: false })).toEqual({ ...defaults, mode: 'off' });
+    expect(fromSwitch({ ...defaults, mode: 'ask' })).toEqual({ ...defaults, mode: 'ask' });
+  });
+
   it('respects the off switch, the minimum length and an undo', () => {
-    expect(skipper(segment(), { enabled: false }).at(12).do).toBe('nothing');
+    expect(skipper(segment(), { mode: 'off' }).at(12).do).toBe('nothing');
     expect(skipper(segment(), { minSeconds: 30 }).at(12).do).toBe('nothing');
     const s = skipper(segment());
     s.keep(segment());

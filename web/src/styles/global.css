@@ -3,19 +3,51 @@
 @import '@fontsource/poppins/latin-700.css';
 
 :root {
-  --mango: #ffb61e;
-  --aubergine: #2a1038;
-  --raspberry: #c9184f;
-  --lilac: #f3ecf7;
+  /* #ffcccb, 20% darker. */
+  --pink: #cca3a2;
+  color-scheme: light dark;
+  --hero: var(--pink);
+  --title: #2a1038;
+  --bg: #fff;
+  --text: #2a1038;
+  --muted: #62506d;
+  --line: #2a1038;
+  --fill: #2a1038;
+  --on-fill: #fff;
+  --link: #c9184f;
+  --hover: #45215a;
+  --panel: #f3ecf7;
+  --accent: var(--title);
+  --footer: #2a1038;
+  --on-footer: #e6d9ee;
   --gutter: clamp(20px, 5vw, 72px);
+}
+/* Neutral like YouTube's own dark theme; pink only for things to press or notice. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --hero: #0f0f0f;
+    --title: #f1f1f1;
+    --bg: #0f0f0f;
+    --text: #f1f1f1;
+    --muted: #aaa;
+    --line: #3f3f3f;
+    --fill: #f0b6b5;
+    --on-fill: #0f0f0f;
+    --link: #f0b6b5;
+    --accent: #f0b6b5;
+    --hover: #f7cfce;
+    --panel: #181818;
+    --footer: #0f0f0f;
+    --on-footer: #aaa;
+  }
 }
 
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 body {
   margin: 0;
-  background: #fff;
-  color: var(--aubergine);
+  background: var(--bg);
+  color: var(--text);
   font: 400 17px/1.65 Poppins, sans-serif;
 }
 h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; }
@@ -23,8 +55,10 @@ h1, h2, h3 { line-height: 1.12; letter-spacing: -0.025em; text-wrap: balance; }
 h1 { font-size: clamp(2.6rem, 8.2vw, 6.4rem); font-weight: 700; }
 h2 { font-size: clamp(1.7rem, 3.6vw, 2.7rem); font-weight: 600; }
 h3 { font-size: 1.2rem; font-weight: 600; letter-spacing: -0.01em; }
-a { color: var(--raspberry); text-underline-offset: 3px; }
-:focus-visible { outline: 3px solid var(--raspberry); outline-offset: 3px; }
+a { color: var(--link); text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+/* The link colour is too faint on pink. */
+:is(.pink, .hero) :focus-visible { outline-color: var(--text); }
 
 .button {
   display: inline-flex;
@@ -33,17 +67,17 @@ a { color: var(--raspberry); text-underline-offset: 3px; }
   padding: 0 26px;
   border: 0;
   border-radius: 6px;
-  background: var(--aubergine);
-  color: #fff;
+  background: var(--fill);
+  color: var(--on-fill);
   font: inherit;
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
 }
-.button:hover { background: #45215a; }
+.button:hover { background: var(--hover); }
 
 .skip-link { position: absolute; left: -999px; }
-.skip-link:focus { left: 12px; top: 12px; z-index: 9; padding: 10px 16px; background: #fff; }
+.skip-link:focus { left: 12px; top: 12px; z-index: 9; padding: 10px 16px; background: var(--bg); }
 
 .article { display: grid; gap: 18px; max-width: 700px; padding: 56px var(--gutter) 96px; }
 .article h1 { font-size: clamp(2.2rem, 5.4vw, 3.7rem); margin-bottom: 14px; }

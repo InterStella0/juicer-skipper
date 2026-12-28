@@ -11,8 +11,8 @@ export class Overlay {
 
   /** Safe to call often; redraws only if YouTube replaced its progress bar. */
   mark(segments: Segment[], duration: number) {
-    const list = youtube.progressBar();
-    if (!list || (this.bar?.isConnected && this.bar.parentElement === list)) return;
+    const host = youtube.progressBar();
+    if (!host || (this.bar?.isConnected && this.bar.parentElement === host)) return;
     this.bar?.remove();
     this.bar = document.createElement('div');
     this.bar.className = `${PREFIX}-bar`;
@@ -23,7 +23,7 @@ export class Overlay {
       mark.style.width = `${((s.endMs - s.startMs) / 10 / duration).toFixed(3)}%`;
       this.bar.append(mark);
     }
-    list.append(this.bar);
+    host.append(this.bar);
   }
 
   /** Shows text and one button. Without `seconds` it stays until `hide`. */

@@ -39,14 +39,14 @@ export class Skipper {
 
   at(time: number): Decision {
     const segment = this.segmentAt(time);
-    if (!this.settings.enabled || !segment || this.kept.has(segment.id)) return { do: 'nothing' };
+    if (this.settings.mode === 'off' || !segment || this.kept.has(segment.id)) return { do: 'nothing' };
     const to = segment.endMs / 1000 - EARLY;
     if (to - time < WORTHWHILE) return { do: 'nothing' };
     if (segment.endMs - segment.startMs < this.settings.minSeconds * 1000) return { do: 'nothing' };
     const wanted =
       segment.kind === 'talk_over' ? this.settings.skipTalkOver : segment.action === 'skip';
-    if (wanted) return { do: 'skip', segment, to };
-    return segment.action === 'button' ? { do: 'offer', segment, to } : { do: 'nothing' };
+    if (wanted && this.settings.mode === 'auto') return { do: 'skip', segment, to };
+    return wanted || segment.action === 'button' ? { do: 'offer', segment, to } : { do: 'nothing' };
   }
 
   /** The viewer undid a skip, or moved into a segment themselves. */

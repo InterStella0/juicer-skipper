@@ -6,17 +6,17 @@ const email = import.meta.env.PUBLIC_CONTACT_EMAIL;
 
 <Page
   title="Support and removal requests for Juicer Skipper"
-  description="Report a wrong skip, get help with the Juicer Skipper extension, or ask for a video or channel to be removed."
+  description="Report a wrong skip, or ask for something to be removed."
 >
   <article class="article">
     <h1>Support</h1>
     <h2>Report a problem</h2>
-    <p>Open an issue on <a href={`${repo}/issues`}>GitHub</a>. For a wrong skip, include the video’s link and the time it happened.</p>
-    <h2>Ask for something to be removed</h2>
-    <p>If you own a video or channel, or your voice is used here, and you want it removed, contact us and say what should be removed.
+    <p>Open an issue on <a href={`${repo}/issues`}>GitHub</a>. For a wrong skip, include the video’s link and the time.</p>
+    <h2>Removals</h2>
+    <p>If it’s your video, channel or voice, tell us what to remove.
       {email
         ? <Fragment> Write to <a href={`mailto:${email}`}>{email}</a>.</Fragment>
-        : <Fragment> Open an issue on <a href={`${repo}/issues`}>GitHub</a>. Issues are public, so leave out anything private.</Fragment>}
+        : <Fragment> Open an issue on <a href={`${repo}/issues`}>GitHub</a>. Issues are public.</Fragment>}
     </p>
   </article>
 </Page>

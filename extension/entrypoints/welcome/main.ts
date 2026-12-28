@@ -11,6 +11,6 @@ question.addEventListener('click', async (event) => {
   await settings.setValue({ ...(await settings.getValue()), shareSkips: share });
   question.hidden = true;
   done.textContent = share
-    ? 'Thanks. Your skips will be shared. You can close this tab.'
+    ? 'Your skips will be shared. You can close this tab.'
     : 'Nothing will be shared. You can close this tab.';
 });

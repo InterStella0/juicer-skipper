@@ -6,25 +6,38 @@
     <title>Juicer Skipper</title>
     <style>
       body { width: 320px; }
-      header { padding: 16px; background: var(--mango); }
-      h1 { font-size: 18px; }
+      header { padding: 16px; background: var(--hero); }
+      h1 { color: var(--title); font-size: 18px; }
       form { display: grid; gap: 14px; padding: 16px; }
       label { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; cursor: pointer; }
-      label small { grid-column: 1; color: #62506d; font-size: 12px; }
+      label small { grid-column: 1; color: var(--muted); font-size: 12px; }
+      fieldset { display: grid; grid-template-columns: repeat(3, 1fr); min-width: 0; margin: 0; padding: 0; border: 0; }
+      legend { padding: 0 0 6px; }
+      fieldset label { position: relative; display: block; padding: 6px 0; border: 1px solid var(--line); text-align: center; }
+      fieldset label + label { border-left: 0; }
+      fieldset label:first-of-type { border-radius: 4px 0 0 4px; }
+      fieldset label:last-of-type { border-radius: 0 4px 4px 0; }
+      fieldset label:has(:checked) { background: var(--fill); color: var(--on-fill); }
+      fieldset label:has(:focus-visible) { z-index: 1; outline: 3px solid var(--link); outline-offset: 2px; }
+      input[type='radio'] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
       input[type='checkbox'] { width: 20px; height: 20px; }
-      input[type='number'] { width: 60px; padding: 4px 6px; border: 1px solid var(--aubergine); border-radius: 4px; font: inherit; }
+      input[type='number'] { width: 60px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: inherit; font: inherit; }
     </style>
   </head>
   <body>
     <header><h1>Juicer Skipper</h1></header>
     <form id="settings">
-      <label>Skip paused talking<input type="checkbox" name="enabled" />
-        <small>Jumps ahead when the video is paused and xQc talks.</small></label>
-      <label>Skip talking over the video too<input type="checkbox" name="skipTalkOver" />
-        <small>You will miss parts of the original video.</small></label>
-      <label>Ignore remarks shorter than (seconds)<input type="number" name="minSeconds" min="2" max="60" /></label>
+      <fieldset>
+        <legend>Skip pauses</legend>
+        <label><input type="radio" name="mode" value="auto" />Auto</label>
+        <label><input type="radio" name="mode" value="ask" />Ask me</label>
+        <label><input type="radio" name="mode" value="off" />Off</label>
+      </fieldset>
+      <label>Skip talking over the video<input type="checkbox" name="skipTalkOver" />
+        <small>You’ll miss some of the video.</small></label>
+      <label>Shortest skip (seconds)<input type="number" name="minSeconds" min="2" max="60" /></label>
       <label>Share my skips<input type="checkbox" name="shareSkips" />
-        <small>Sends where you skip and what you watch on supported channels, under a random ID that changes weekly.</small></label>
+        <small>What you skip and watch on xQc’s channels, under a random weekly ID.</small></label>
     </form>
     <script type="module" src="./main.ts"></script>
   </body>

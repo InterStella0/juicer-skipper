@@ -4,25 +4,21 @@ import Page from '../layouts/Page.astro';
 
 <Page
   title="How Juicer Skipper finds the pauses"
-  description="How Juicer Skipper tells when xQc has paused a video to talk, using the picture, his voice and the captions, and where it can get it wrong."
+  description="How Juicer Skipper spots xQc’s pauses, and where it gets them wrong."
 >
   <article class="article">
-    <h1>How it finds the pauses</h1>
-    <p>Each video is analysed once on our server. After that, everyone who opens it gets the same skips straight away.</p>
-    <h2>The picture shows when the video is paused</h2>
-    <p>While the video plays, something in it moves. When it is paused, his camera and the chat keep moving but the video itself freezes. We look for that freeze four times a second. A slow zoom added by an editor doesn’t fool it, because a zoom moves everything at one steady rate.</p>
-    <h2>The voice shows who is talking</h2>
-    <p>A still picture isn’t enough. A parked car can look like a pause while the original narrator is speaking. So the sound is compared with xQc’s voice, and only his talking counts.</p>
-    <h2>The captions add a second opinion</h2>
-    <p>YouTube’s automatic captions show whether anyone is speaking. They raise or lower how sure we are.</p>
-    <h2>Viewers point out mistakes</h2>
-    <p>If you choose to share your skips, we see where people jump ahead or press Undo. Enough of them can turn an automatic skip into a button, or a button into a skip. Skips alone never create a new one, because people also skip parts of the original video.</p>
-    <h2>Where it goes wrong</h2>
+    <h1>How it works</h1>
+    <p>Our server analyses each video once. A pause has to pass two tests:</p>
     <ul>
-      <li>A skip can end a second or two late when the picture barely moves after he presses play.</li>
-      <li>When he talks over a web page or a still image, it may count as a pause.</li>
-      <li>Very short remarks are left in on purpose.</li>
-      <li>Reaction videos without “React” in the title are missed.</li>
+      <li><b>The picture is frozen.</b> His camera and chat can still move.</li>
+      <li><b>xQc is talking.</b> Other voices don’t count.</li>
+    </ul>
+    <p>Captions help confirm it. If enough people who share their skips undo one, it becomes a button.</p>
+    <h2>Known mistakes</h2>
+    <ul>
+      <li>A skip can end a second or two late.</li>
+      <li>Talking over a web page or image can count as a pause.</li>
+      <li>Reactions without “React” in the title are missed.</li>
     </ul>
   </article>
 </Page>

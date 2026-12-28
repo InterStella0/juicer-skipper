@@ -1,11 +1,13 @@
 import '@/assets/page.css';
-import { browserAllowsSharing, forgetClient, settings } from '@/lib/settings';
+import { browserAllowsSharing, forgetClient, type Mode, settings } from '@/lib/settings';
 
 const form = document.querySelector<HTMLFormElement>('#settings')!;
 const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
 
+const mode = form.elements.namedItem('mode') as RadioNodeList;
+
 const current = await settings.getValue();
-field('enabled').checked = current.enabled;
+mode.value = current.mode;
 field('skipTalkOver').checked = current.skipTalkOver;
 field('minSeconds').value = String(current.minSeconds);
 field('shareSkips').checked = current.shareSkips === true;
@@ -17,7 +19,7 @@ form.addEventListener('change', async (event) => {
   const before = await settings.getValue();
   const minSeconds = Math.min(60, Math.max(2, field('minSeconds').valueAsNumber || 2));
   await settings.setValue({
-    enabled: field('enabled').checked,
+    mode: mode.value as Mode,
     skipTalkOver: field('skipTalkOver').checked,
     minSeconds,
     // Changing something else is not an answer to the sharing question.

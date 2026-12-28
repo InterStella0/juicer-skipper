@@ -7,7 +7,7 @@ A browser extension that skips the parts of xQc reaction videos where the video 
 ## How it works
 
 1. **The server analyses each video once.** It only looks at videos on xQc's channels with "React" in the title.
-2. **The extension gets the times.** It jumps over sure pauses, offers a Skip button for likely ones, and leaves him talking over a playing video alone unless you ask.
+2. **The extension gets the times.** It jumps over sure pauses, offers a Skip button for likely ones (or for all, if you set it to ask), and leaves him talking over a playing video alone unless you ask.
 3. **Viewers can improve it.** If they agree to share, their skips and undos adjust the results.
 
 A pause has to pass two tests, four times a second:
@@ -48,8 +48,8 @@ The site and API are at http://localhost:8090. As soon as the worker starts, it 
 Find a stretch of at least 5 seconds where only the target speaker talks, and give its start and end in seconds:
 
 ```sh
-touch data/voiceprint.txt
-docker compose run --rm -v ./data/voiceprint.txt:/voice/voiceprint.txt worker enrol xeEUPV25hcI 224 272
+mkdir -p data && touch data/voiceprint.txt
+docker compose run --rm -v ./data:/enrol -e VOICEPRINT=/enrol/voiceprint.txt worker enrol xeEUPV25hcI 224 272
 ```
 
 A voiceprint is biometric data about a real person. `data/` is ignored by git; keep it private.
