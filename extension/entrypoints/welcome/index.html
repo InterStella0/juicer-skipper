@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Set up Juicer Skipper</title>
+    <style>
+      /* "html" makes these win over the shared styles, which load later. */
+      html body { min-height: 100vh; background: var(--mango); font-size: 16px; }
+      main { display: grid; gap: 20px; max-width: 640px; padding: 12vh 24px 48px; margin-inline: auto; }
+      h1 { font-size: 40px; letter-spacing: -0.02em; }
+      h2 { font-size: 22px; }
+      section { display: grid; gap: 14px; padding: 28px; background: #fff; border-radius: 6px; }
+      ul { margin: 0; padding-left: 20px; }
+      .answers { display: flex; flex-wrap: wrap; gap: 12px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Juicer Skipper is ready</h1>
+      <p>Open an xQc reaction video on YouTube. When the video is paused and he talks, it jumps ahead. Press Undo on the video to go back.</p>
+      <p>To find the skips, the video’s ID is sent to our server. This happens only on supported xQc channels.</p>
+      <section id="question">
+        <h2>Share your skips to improve the results?</h2>
+        <p>If you agree, the extension also sends, on those channels only:</p>
+        <ul>
+          <li>where you skip ahead or undo a skip</li>
+          <li>which parts of the video you watched</li>
+          <li>a random ID that changes every week</li>
+        </ul>
+        <p>It does not send your name, account or other browsing. Raw records are deleted after 90 days, and you can change this in the extension’s menu.</p>
+        <div class="answers">
+          <button type="button" data-share="yes">Share my skips</button>
+          <button type="button" data-share="no">Don’t share</button>
+        </div>
+      </section>
+      <p id="done" role="status"></p>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
