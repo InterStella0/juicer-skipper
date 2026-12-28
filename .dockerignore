@@ -1,0 +1,10 @@
+*
+!Cargo.toml
+!Cargo.lock
+!crates
+!migrations
+!web
+!nginx
+web/node_modules
+web/dist
+web/.astro

@@ -1,0 +1,15 @@
+[package]
+name = "worker"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+roxmltree = "0.21"
+serde.workspace = true
+serde_json.workspace = true
+sherpa-onnx = "2.0.4"
+skipper-core.workspace = true
+tempfile = "3"
+ureq = { version = "3", features = ["json"] }

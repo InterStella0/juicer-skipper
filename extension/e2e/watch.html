@@ -1,0 +1,20 @@
+<!doctype html>
+<!-- A stand-in for YouTube's watch page, with only the parts the extension reads. -->
+<title>Watch</title>
+<style>#movie_player { position: relative; width: 800px; height: 450px; background: #222 } .ytp-progress-list { position: absolute; bottom: 20px; left: 0; right: 0; height: 6px; background: #777 }</style>
+<ytd-watch-flexy>
+  <div id="movie_player"><video class="html5-main-video" muted></video><div class="ytp-progress-list"></div></div>
+  <ytd-watch-metadata><div id="owner"><a href="/@xQcOW">xQc</a></div></ytd-watch-metadata>
+</ytd-watch-flexy>
+<script>
+  const params = new URLSearchParams(location.search);
+  document.querySelector('ytd-watch-flexy').setAttribute('video-id', params.get('v'));
+  document.querySelector('#owner a').href = params.get('owner') ?? '/@xQcOW';
+  // A silent 120-second WAV made here, so no media file is needed.
+  const rate = 8000, seconds = 120, bytes = new Uint8Array(44 + rate * seconds).fill(128);
+  const view = new DataView(bytes.buffer), text = (at, s) => [...s].forEach((c, i) => (bytes[at + i] = c.charCodeAt(0)));
+  text(0, 'RIFF'); view.setUint32(4, 36 + rate * seconds, true); text(8, 'WAVEfmt '); view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); view.setUint16(22, 1, true); view.setUint32(24, rate, true); view.setUint32(28, rate, true);
+  view.setUint16(32, 1, true); view.setUint16(34, 8, true); text(36, 'data'); view.setUint32(40, rate * seconds, true);
+  document.querySelector('video').src = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
+</script>

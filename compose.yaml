@@ -1,0 +1,66 @@
+name: juicer-skipper
+
+services:
+  # The only service with a port. Serves the site and passes API requests on.
+  nginx:
+    build:
+      context: .
+      target: nginx
+      args:
+        SITE_URL: ${SITE_URL:-http://localhost:8090}
+        PUBLIC_CONTACT_EMAIL: ${CONTACT_EMAIL:-}
+    ports: ["127.0.0.1:8090:80"]
+    depends_on: [api]
+    restart: unless-stopped
+
+  api:
+    build: { context: ., target: api }
+    environment:
+      DATABASE_URL: postgres://skipper:${POSTGRES_PASSWORD:?set it in .env}@postgres/skipper
+      REDIS_URL: redis://redis
+      WORKER_TOKEN: ${WORKER_TOKEN:?set it in .env}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?set it in .env}
+      ANALYSIS_PAUSED: ${ANALYSIS_PAUSED:-false}
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    restart: unless-stopped
+
+  worker:
+    build: { context: ., target: worker }
+    init: true
+    environment:
+      API_URL: http://api:3000
+      WORKER_TOKEN: ${WORKER_TOKEN:?set it in .env}
+      VOICE_THREADS: ${VOICE_THREADS:-4}
+    volumes:
+      - ${VOICEPRINT_FILE:-./data/voiceprint.txt}:/voice/voiceprint.txt:ro
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: skipper
+      POSTGRES_DB: skipper
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+    volumes: ["postgres:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "skipper", "-d", "skipper"]
+      interval: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:8-alpine
+    # A cache: nothing is written to disk, and old entries make room for new ones.
+    command: redis-server --save "" --maxmemory 128mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  postgres:

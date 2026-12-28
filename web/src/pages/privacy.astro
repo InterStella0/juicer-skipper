@@ -1,0 +1,36 @@
+---
+import Page from '../layouts/Page.astro';
+---
+
+<Page
+  title="Juicer Skipper privacy policy"
+  description="What the Juicer Skipper extension sends, when it sends it, how long it is kept, and how to turn sharing off."
+>
+  <article class="article">
+    <h1>Privacy</h1>
+    <p>Last updated 28 December 2026.</p>
+    <h2>What is always sent</h2>
+    <p>When you open a video on a supported xQc channel, the extension sends that video’s ID to our server to get its skips. It checks the channel in your browser first, so videos on other channels are never sent.</p>
+    <h2>What is sent only if you agree</h2>
+    <p>The extension asks once, when you install it. If you choose to share your skips, it also sends, for supported channels only:</p>
+    <ul>
+      <li>where you skip ahead, and where you undo a skip</li>
+      <li>which parts of the video you watched</li>
+      <li>a random ID that is replaced every week</li>
+    </ul>
+    <p>We use this only to improve the skips. You can turn it off in the extension’s menu at any time.</p>
+    <h2>What is never collected</h2>
+    <p>Your name, your YouTube or Google account, your search history, or any other site you visit. No audio or video from your device is recorded.</p>
+    <h2>How long it is kept</h2>
+    <ul>
+      <li>Shared skips are deleted after 90 days. Totals without an ID may stay longer.</li>
+      <li>Your IP address is used to limit how often one connection can call the server. It is kept for up to an hour and is not stored with your skips.</li>
+    </ul>
+    <h2>Who receives it</h2>
+    <p>Nobody else. We don’t sell it, share it or use it for advertising.</p>
+    <h2>The videos and voices we analyse</h2>
+    <p>To find the pauses, our server downloads a video, analyses it and deletes it. It keeps the times and a few scores, not the video, sound or captions. It also holds a numerical description of xQc’s voice, which is used only to recognise him in these videos and is never published.</p>
+    <h2>Asking for deletion</h2>
+    <p>See <a href="/support/">support and removal requests</a>. We can’t look up shared skips by person, because nothing in them identifies you. Turning sharing off also deletes your random ID.</p>
+  </article>
+</Page>

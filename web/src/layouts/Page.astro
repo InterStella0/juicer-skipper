@@ -1,0 +1,92 @@
+---
+import '../styles/global.css';
+import { name, repo } from '../site';
+
+interface Props {
+  title: string;
+  description: string;
+  /** Colour behind the navigation. */
+  tone?: 'mango' | 'plain';
+  schema?: object;
+}
+const { title, description, tone = 'plain', schema } = Astro.props;
+const url = new URL(Astro.url.pathname, Astro.site);
+const image = new URL('/social.png', Astro.site);
+const links = [
+  ['/how-it-works/', 'How it works'],
+  ['/faq/', 'Questions'],
+  ['/privacy/', 'Privacy'],
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={url} />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+    <meta name="theme-color" content="#ffb61e" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={name} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={url} />
+    <meta property="og:image" content={image} />
+    <meta property="og:image:alt" content="A video timeline with its pauses marked, titled: He pauses. You don’t." />
+    <meta name="twitter:card" content="summary_large_image" />
+    {schema && <script type="application/ld+json" set:html={JSON.stringify(schema).replaceAll('<', '\\u003c')} />}
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class:list={tone}>
+      <a class="brand" href="/"><img src="/icon.svg" alt="" width="32" height="32" />{name}</a>
+      <nav aria-label="Main">
+        {links.map(([href, label]) => (
+          <a href={href} aria-current={Astro.url.pathname === href ? 'page' : undefined}>{label}</a>
+        ))}
+      </nav>
+    </header>
+    <main id="main"><slot /></main>
+    <footer>
+      <p>Juicer Skipper is an unofficial project. It is not affiliated with or endorsed by xQc, YouTube or Google.</p>
+      <ul>
+        <li><a href="/support/">Support and removal requests</a></li>
+        <li><a href={repo}>Source code</a></li>
+      </ul>
+    </footer>
+  </body>
+</html>
+
+<style>
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 32px;
+    padding: 20px var(--gutter);
+  }
+  header.mango { background: var(--mango); }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+  .mango .brand img { border-radius: 7px; outline: 2px solid var(--aubergine); }
+  nav { display: flex; gap: 24px; }
+  header a { color: inherit; text-decoration: none; padding-block: 8px; }
+  nav a:hover, nav a[aria-current] { text-decoration: underline; text-decoration-thickness: 2px; }
+  footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 20px 48px;
+    padding: 44px var(--gutter);
+    background: var(--aubergine);
+    color: #e6d9ee;
+    font-size: 15px;
+  }
+  footer p { max-width: 52ch; }
+  footer ul { display: grid; gap: 6px; padding: 0; list-style: none; }
+  footer a { color: var(--mango); }
+</style>

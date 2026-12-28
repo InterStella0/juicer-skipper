@@ -1,0 +1,29 @@
+# Staging: production's stack on a host port, hidden from search engines.
+#   docker compose -f compose.staging.yaml up -d --build
+# In Dokploy, set the compose path to this file.
+name: ${COMPOSE_PROJECT_NAME:-juicer-skipper-staging}
+
+services:
+  nginx:
+    extends: { file: compose.prod.yaml, service: nginx }
+    image: juicer-skipper-staging-nginx:latest
+    environment:
+      ROBOTS: noindex
+    ports: ["${STAGING_PORT:-3110}:80"]
+
+  api:
+    extends: { file: compose.prod.yaml, service: api }
+    image: juicer-skipper-staging-api:latest
+
+  worker:
+    extends: { file: compose.prod.yaml, service: worker }
+    image: juicer-skipper-staging-worker:latest
+
+  redis:
+    extends: { file: compose.prod.yaml, service: redis }
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${SKIPPER_SUBNET:?set it to an unused range, and allow it in pg_hba.conf}

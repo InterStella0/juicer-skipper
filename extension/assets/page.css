@@ -1,0 +1,33 @@
+@import '@fontsource/poppins/latin-400.css';
+@import '@fontsource/poppins/latin-600.css';
+
+:root {
+  --mango: #ffb61e;
+  --aubergine: #2a1038;
+  --raspberry: #c9184f;
+  --lilac: #f3ecf7;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: #fff;
+  color: var(--aubergine);
+  font: 400 14px/1.5 Poppins, sans-serif;
+}
+h1, h2 { margin: 0; font-weight: 600; line-height: 1.2; }
+p { margin: 0; }
+a { color: var(--raspberry); }
+button {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 2px solid var(--aubergine);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--aubergine);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+button[data-main] { background: var(--aubergine); color: #fff; }
+input { accent-color: var(--raspberry); }
+:focus-visible { outline: 3px solid var(--raspberry); outline-offset: 2px; }

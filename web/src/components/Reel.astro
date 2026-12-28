@@ -1,0 +1,145 @@
+---
+/** A real analysed video, played at high speed. The playhead jumps over each pause. */
+import example from '../data/example.json';
+
+const { durationMs, skips, title, videoId } = example;
+const clock = (ms: number) =>
+  `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+const percent = (ms: number) => `${((ms / durationMs) * 100).toFixed(3)}%`;
+const saved = skips.reduce((sum, [from, to]) => sum + (to! - from!), 0);
+const words = `${Math.floor(saved / 60000)} minutes ${Math.round((saved % 60000) / 1000)} seconds`;
+---
+
+<figure class="reel" data-duration={durationMs} data-skips={JSON.stringify(skips)}>
+  <div class="track">
+    {skips.map(([from, to]) => (
+      <i style={`left:${percent(from!)};width:${percent(to! - from!)}`} />
+    ))}
+    <b class="head"></b>
+    <input type="range" min="0" max={durationMs} step="1000" value="0" aria-label="Position in the example video" />
+  </div>
+  <div class="controls" hidden>
+    <button type="button" class="button" data-play>Play</button>
+    <label><input type="checkbox" checked data-skip /> Skip the pauses</label>
+    <dl>
+      <div><dt>Video</dt><dd data-video>0:00</dd></div>
+      <div><dt>You watched</dt><dd data-watched>0:00</dd></div>
+    </dl>
+  </div>
+  <figcaption>
+    <span class="key"><i class="playing"></i>Video playing</span>
+    <span class="key"><i class="paused"></i>Paused while he talks</span>
+    <span>A real result: {skips.length} pauses, {words} skipped in a {clock(durationMs)} video,{' '}
+      <a href={`https://www.youtube.com/watch?v=${videoId}`}>{title.split(' | ')[0]}</a>.</span>
+  </figcaption>
+</figure>
+
+<script>
+  /** The whole video takes this long to play here. */
+  const PLAY_SECONDS = 26;
+
+  for (const reel of document.querySelectorAll<HTMLElement>('.reel')) {
+    const find = <T extends HTMLElement>(selector: string) => reel.querySelector<T>(selector)!;
+    const duration = Number(reel.dataset.duration);
+    const skips: [number, number][] = JSON.parse(reel.dataset.skips!);
+    const head = find('.head');
+    const range = find<HTMLInputElement>('input[type=range]');
+    const play = find<HTMLButtonElement>('[data-play]');
+    const skipping = find<HTMLInputElement>('[data-skip]');
+    const video = find('[data-video]');
+    const watched = find('[data-watched]');
+    let position = 0;
+    let seen = 0;
+    let previous = 0;
+    let frame = 0;
+
+    const clock = (ms: number) =>
+      `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+
+    function draw() {
+      head.style.left = `${(position / duration) * 100}%`;
+      range.value = String(position);
+      range.setAttribute('aria-valuetext', clock(position));
+      video.textContent = clock(position);
+      watched.textContent = clock(seen);
+    }
+    function stop() {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      play.textContent = position >= duration ? 'Play again' : 'Play';
+    }
+    function step(now: number) {
+      const passed = ((now - previous) / 1000) * (duration / PLAY_SECONDS);
+      previous = now;
+      const pause = skipping.checked && skips.find(([a, b]) => position >= a && position < b);
+      if (pause) {
+        position = pause[1];
+      } else {
+        position = Math.min(duration, position + passed);
+        seen += passed;
+      }
+      draw();
+      if (position >= duration) stop();
+      else frame = requestAnimationFrame(step);
+    }
+    function start() {
+      if (position >= duration) position = seen = 0;
+      previous = performance.now();
+      frame = requestAnimationFrame(step);
+      play.textContent = 'Pause';
+    }
+
+    play.addEventListener('click', () => (frame ? stop() : start()));
+    range.addEventListener('input', () => {
+      position = Number(range.value);
+      seen = position;
+      for (const [a, b] of skips) {
+        if (skipping.checked && a < position) seen -= Math.min(b, position) - a;
+      }
+      draw();
+    });
+    find('.controls').hidden = false;
+    draw();
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) start();
+  }
+</script>
+
+<style>
+  /* One dark, one light, so they differ without relying on hue. */
+  .reel { --playing: #0a5a45; --paused: #ff8fb0; display: grid; gap: 22px; }
+  .track { position: relative; height: clamp(84px, 13vw, 168px); background: var(--playing); }
+  .track i { position: absolute; top: 0; height: 100%; background: var(--paused); }
+  .head {
+    position: absolute;
+    top: -14px;
+    bottom: -14px;
+    width: 5px;
+    margin-left: -2.5px;
+    background: var(--aubergine);
+  }
+  .track input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: ew-resize;
+  }
+  .track:has(:focus-visible) { outline: 3px solid var(--aubergine); outline-offset: 6px; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px; padding-inline: var(--gutter); }
+  .controls[hidden] { display: none; }
+  .controls .button { min-width: 132px; justify-content: center; }
+  .controls label { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+  .controls input { width: 20px; height: 20px; accent-color: var(--aubergine); }
+  dl { display: flex; gap: 28px; margin-left: auto; }
+  dl div { display: flex; align-items: baseline; gap: 10px; }
+  dd { min-width: 3.2ch; font-size: 1.7rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+  figcaption { display: flex; flex-wrap: wrap; gap: 6px 26px; padding-inline: var(--gutter); font-size: 15px; }
+  figcaption a { color: inherit; }
+  .key { display: flex; align-items: center; gap: 8px; }
+  .key i { width: 16px; height: 16px; }
+  .playing { background: var(--playing); }
+  .paused { background: var(--paused); }
+  @media (max-width: 640px) { dl { margin-left: 0; } }
+</style>

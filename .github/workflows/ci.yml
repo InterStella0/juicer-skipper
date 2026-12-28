@@ -1,0 +1,82 @@
+# GitHub's own runners, not self-hosted ones: anyone can open a pull request on a public repository.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Rust (format, lint, unit tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+
+  extension:
+    name: Extension (unit tests, Chromium, Firefox)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: extension
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: extension/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+      - run: npx --yes web-ext@10.10.0 lint --source-dir .output/firefox-mv3
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+      - run: npm run e2e:firefox
+
+  stack:
+    name: Site, API and database (integration tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Make throwaway secrets
+        run: for name in POSTGRES_PASSWORD WORKER_TOKEN ADMIN_TOKEN; do echo "$name=$(openssl rand -hex 32)"; done > .env
+      - run: docker compose up -d --build --wait nginx
+      - run: python3 tests/api.py
+      - name: Check the staging and production files
+        env:
+          SITE_URL: https://example.com
+          DATABASE_URL: postgres://example
+          SKIPPER_SUBNET: 192.0.2.0/24
+          VOICEPRINT_FILE: /dev/null
+        run: for part in staging prod; do docker compose -f compose.$part.yaml config --quiet; done
+      - if: failure()
+        run: docker compose logs --tail 100
+
+  worker:
+    name: Worker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build --target worker --tag worker .
+      - name: The tools it needs are there
+        run: docker run --rm --entrypoint sh worker -c 'yt-dlp --version && deno --version && ffmpeg -version | head -1'
+      - name: It refuses to start without a voiceprint
+        run: "! docker run --rm -e API_URL=http://localhost -e WORKER_TOKEN=x worker"
