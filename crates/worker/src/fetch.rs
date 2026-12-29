@@ -81,8 +81,8 @@ pub fn media(dir: &Path) -> Result<Media> {
             "-f",
             "ba[ext=m4a]/ba,bv[height<=360][vcodec^=avc1]/bv[height<=360]",
         ])
-        // Audio has no height, which tells the two files apart.
-        .args(["-o", "%(height&video|audio)s.media"])
+        // Audio is "none.media". Only the codec will do: tracks inherit other details.
+        .args(["-o", "%(vcodec)s.media"])
         .args(["--write-auto-subs", "--sub-langs", "en-orig"])
         .args(["--sub-format", "json3", "-o", "subtitle:captions.%(ext)s"])
         // Otherwise missing captions make yt-dlp ask YouTube about the video again.
@@ -90,19 +90,24 @@ pub fn media(dir: &Path) -> Result<Media> {
         .current_dir(dir)
         .output()
         .context("running yt-dlp")?;
-    let (audio, video) = (dir.join("audio.media"), dir.join("video.media"));
+    let (audio, video): (Vec<_>, Vec<_>) = std::fs::read_dir(dir)?
+        .collect::<std::io::Result<Vec<_>>>()?
+        .into_iter()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|e| e == "media"))
+        .partition(|path| path.file_stem().is_some_and(|name| name == "none"));
     // Captions are optional, so failing to get only those is not an error.
-    if !audio.exists() || !video.exists() {
+    let (Some(audio), Some(video)) = (audio.first(), video.first()) else {
         check("download", &output)?;
         bail!("download: yt-dlp left no audio or no video");
-    }
+    };
     let captions = dir.join("captions.en-orig.json3");
     if !captions.exists() {
         eprintln!("no captions: {}", last_line(&output.stderr));
     }
     Ok(Media {
-        audio: to_wav(&audio)?,
-        video,
+        audio: to_wav(audio)?,
+        video: video.clone(),
         captions: captions.exists().then_some(captions),
     })
 }
