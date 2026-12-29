@@ -215,6 +215,7 @@ pub async fn finish(
         Outcome::Done { segments } => ("done", None, segments),
         Outcome::NotReaction => ("not_reaction", None, &[]),
         Outcome::NotEligible => ("not_eligible", None, &[]),
+        Outcome::Blocked => ("queued", Some("YouTube refused the worker"), &[]),
         Outcome::Failed { error } if attempts < MAX_ATTEMPTS => ("queued", Some(error), &[]),
         Outcome::Failed { error } => ("failed", Some(error), &[]),
     };
@@ -244,7 +245,14 @@ pub async fn finish(
     .bind(report.detector_version)
     .execute(&mut *tx)
     .await?;
-    if !matches!(report.outcome, Outcome::Failed { .. }) {
+    if report.outcome == Outcome::Blocked {
+        // Not the video's fault, so it keeps its attempts.
+        sqlx::query("UPDATE analyses SET attempts = attempts - 1 WHERE id = $1")
+            .bind(analysis)
+            .execute(&mut *tx)
+            .await?;
+    }
+    if !matches!(report.outcome, Outcome::Failed { .. } | Outcome::Blocked) {
         sqlx::query("UPDATE videos SET active_analysis_id = $2 WHERE id = $1")
             .bind(&video)
             .bind(analysis)

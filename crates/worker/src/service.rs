@@ -1,9 +1,16 @@
 //! Takes jobs from the API, and reports new uploads to it.
 
-use std::{sync::mpsc, thread, time::Duration};
+use std::{
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+    thread,
+    time::Duration,
+};
 
 use anyhow::{Context, Result};
-use skipper_core::{Job, LeasedReport, Upload};
+use skipper_core::{Job, LeasedReport, Outcome, Upload};
 
 use crate::{
     fetch,
@@ -13,6 +20,8 @@ use crate::{
 const IDLE: Duration = Duration::from_secs(10);
 const HEARTBEAT: Duration = Duration::from_secs(60);
 const FEED_CHECK: Duration = Duration::from_secs(15 * 60);
+/// How long to leave YouTube alone after the first, second and later refusals in a row.
+const COOLDOWN_HOURS: [u64; 3] = [24, 48, 7 * 24];
 
 struct Api {
     agent: ureq::Agent,
@@ -61,10 +70,14 @@ pub fn run(settings: &Settings) -> Result<()> {
     pipeline::check(settings)?;
     clear_scratch(settings)?;
     let api = Api::from_env()?;
+    let blocked = AtomicBool::new(false);
+    let mut refusals = 0;
     thread::scope(|scope| {
         scope.spawn(|| {
             loop {
-                if let Err(e) = report_uploads(&api) {
+                if !blocked.load(Ordering::Relaxed)
+                    && let Err(e) = report_uploads(&api)
+                {
                     eprintln!("checking feeds: {e:#}");
                 }
                 thread::sleep(FEED_CHECK);
@@ -72,7 +85,15 @@ pub fn run(settings: &Settings) -> Result<()> {
         });
         loop {
             match api.lease() {
-                Ok(Some(job)) => work(settings, &api, &job),
+                Ok(Some(job)) if work(settings, &api, &job) => refusals = 0,
+                Ok(Some(_)) => {
+                    let hours = cooldown(refusals);
+                    refusals += 1;
+                    eprintln!("YouTube refuses this address: trying again in {hours} hours");
+                    blocked.store(true, Ordering::Relaxed);
+                    thread::sleep(Duration::from_secs(hours * 3600));
+                    blocked.store(false, Ordering::Relaxed);
+                }
                 Ok(None) => thread::sleep(IDLE),
                 Err(e) => {
                     eprintln!("asking for work: {e:#}");
@@ -83,7 +104,12 @@ pub fn run(settings: &Settings) -> Result<()> {
     })
 }
 
-fn work(settings: &Settings, api: &Api, job: &Job) {
+fn cooldown(refusals: usize) -> u64 {
+    COOLDOWN_HOURS[refusals.min(COOLDOWN_HOURS.len() - 1)]
+}
+
+/// Returns false if YouTube refused the worker itself.
+fn work(settings: &Settings, api: &Api, job: &Job) -> bool {
     eprintln!("{}: started", job.video_id);
     let (done, stopped) = mpsc::channel::<()>();
     let report = thread::scope(|scope| {
@@ -100,6 +126,7 @@ fn work(settings: &Settings, api: &Api, job: &Job) {
         report
     });
 
+    let allowed = report.outcome != Outcome::Blocked;
     let status = serde_json::to_value(&report.outcome).unwrap_or_default();
     eprintln!(
         "{}: {} {}",
@@ -114,11 +141,12 @@ fn work(settings: &Settings, api: &Api, job: &Job) {
     // The lease runs out and the job is retried if none of these get through.
     for attempt in 1..=5 {
         match api.post(&format!("analyses/{}/result", job.analysis_id), &body) {
-            Ok(_) => return,
+            Ok(_) => break,
             Err(e) => eprintln!("{}: sending result ({attempt}/5): {e:#}", job.video_id),
         }
         thread::sleep(Duration::from_secs(5 * attempt));
     }
+    allowed
 }
 
 fn report_uploads(api: &Api) -> Result<()> {
@@ -142,4 +170,14 @@ fn clear_scratch(settings: &Settings) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn waits_longer_after_each_refusal() {
+        assert_eq!([0, 1, 2, 9].map(cooldown), [24, 48, 168, 168]);
+    }
 }

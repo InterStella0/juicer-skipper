@@ -13,6 +13,7 @@
 | `compose.yaml` | Your computer | Everything, with its own database |
 | `compose.staging.yaml` | Staging server | Site, API and worker, on a host port and hidden from search engines |
 | `compose.prod.yaml` | Production server | Site, API and worker, no host ports |
+| `compose.worker.yaml` | A computer at home | Only the worker, for when YouTube refuses the server |
 
 In production, requests go Traefik (Dokploy) → `nginx` (port 80), which serves the site itself and passes API requests to `api`. Nothing else can be reached from outside. Traefik handles HTTPS. Staging and production use the central PostgreSQL, not a database of their own.
 
@@ -52,7 +53,23 @@ The worker is its own container in every file. It has no port and asks the API f
 
 It needs the voiceprint. Copy `voiceprint.txt` onto the server, outside the checkout because a deploy can wipe that, and make it readable by the container's user (uid 1000).
 
-YouTube often refuses addresses that belong to hosting companies. If downloads fail, `docker compose logs worker` says so.
+YouTube often refuses addresses that belong to hosting companies. The worker then says "YouTube refuses this address", puts the video back in the queue and leaves YouTube alone for 24 hours, then 48, then a week. Restarting it starts that over, so don't restart it to try again.
+
+### Running it at home
+
+1. On the server, set `WORKERS=0` and redeploy. Otherwise its worker takes jobs that only the home one can do.
+2. On the computer at home, write `worker.env` outside the checkout, readable only by you (`chmod 600`):
+
+   | Variable | Value |
+   |---|---|
+   | `API_URL` | The public address, such as `https://example.com` |
+   | `WORKER_TOKEN` | The same as on the server |
+   | `VOICEPRINT_FILE` | Full path of `voiceprint.txt` on this computer |
+
+3. Try one video: `docker compose -f compose.worker.yaml --env-file /path/to/worker.env run --build --rm worker analyze VIDEO_ID`.
+4. Start it with `up -d --build` instead of the `run` part, then set `ANALYSIS_PAUSED=false` on the server and redeploy.
+
+It shares your home's address. If YouTube refuses it, people there may have to sign in to watch.
 
 ## Running it
 

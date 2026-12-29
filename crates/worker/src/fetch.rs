@@ -2,10 +2,10 @@
 
 use std::{
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::{Command, Output},
 };
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
 use skipper_core::{Upload, VideoInfo, is_video_id};
 
@@ -21,11 +21,11 @@ pub struct Info {
     pub live: bool,
 }
 
-/// `timeout` bounds a stalled download; the id follows `--` so it is never an option.
-fn yt_dlp(id: &str, seconds: u32) -> Result<Command> {
-    if !is_video_id(id) {
-        bail!("not a YouTube video id");
-    }
+/// Written by `info` and read by `media`.
+const INFO: &str = "info.json";
+
+/// `timeout` bounds a stalled download.
+fn yt_dlp(seconds: u32) -> Command {
     let mut command = Command::new("timeout");
     command.arg(seconds.to_string()).args([
         "yt-dlp",
@@ -35,10 +35,16 @@ fn yt_dlp(id: &str, seconds: u32) -> Result<Command> {
         "--no-progress",
         "--no-playlist",
     ]);
-    Ok(command)
+    command
 }
 
-pub fn info(id: &str) -> Result<Info> {
+fn video(id: &str) -> Result<&str> {
+    ensure!(is_video_id(id), "not a YouTube video id");
+    Ok(id)
+}
+
+/// Saves everything yt-dlp learns about the video in `dir`, for `media` to use.
+pub fn info(id: &str, dir: &Path) -> Result<Info> {
     #[derive(Deserialize)]
     struct Raw {
         title: String,
@@ -46,15 +52,12 @@ pub fn info(id: &str) -> Result<Info> {
         duration: Option<f64>,
         live_status: Option<String>,
     }
-    let output = yt_dlp(id, 120)?
-        .args(["--skip-download", "--print"])
-        .arg("%(.{title,channel_id,duration,live_status})j")
-        .args(["--", id])
+    let output = yt_dlp(120)
+        .args(["--skip-download", "--dump-single-json", "--", video(id)?])
         .output()
         .context("running yt-dlp")?;
-    if !output.status.success() {
-        bail!("yt-dlp: {}", last_line(&output.stderr));
-    }
+    check("details", &output)?;
+    std::fs::write(dir.join(INFO), &output.stdout).context("saving video details")?;
     let raw: Raw = serde_json::from_slice(&output.stdout).context("reading video details")?;
     Ok(Info {
         video: VideoInfo {
@@ -69,68 +72,84 @@ pub fn info(id: &str) -> Result<Info> {
     })
 }
 
-/// Downloads audio, low-resolution video and captions at the same time.
-pub fn media(id: &str, dir: &Path) -> Result<Media> {
-    let start = |args: &[&str]| -> Result<_> {
-        yt_dlp(id, 1200)?
-            .args(args)
-            .args(["--", id])
-            .current_dir(dir)
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .spawn()
-            .context("running yt-dlp")
-    };
-    let audio = start(&[
-        "-f",
-        "ba[ext=m4a]/ba",
-        "-o",
-        "audio.%(ext)s",
-        "-x",
-        "--audio-format",
-        "wav",
-        "--postprocessor-args",
-        "ExtractAudio:-ac 1 -ar 16000",
-    ])?;
-    let video = start(&[
-        "-f",
-        "bv[height<=360][vcodec^=avc1]/bv[height<=360]",
-        "-o",
-        "video.%(ext)s",
-        "--remux-video",
-        "mp4",
-    ])?;
-    let captions = start(&[
-        "--skip-download",
-        "--write-auto-subs",
-        "--sub-langs",
-        "en-orig",
-        "--sub-format",
-        "json3",
-        "-o",
-        "captions.%(ext)s",
-    ])?;
-    // Wait for all three before failing, so none outlives the scratch directory.
-    let (audio, video, captions) = (
-        audio.wait_with_output(),
-        video.wait_with_output(),
-        captions.wait_with_output(),
-    );
-    for (name, result) in [("audio", audio?), ("video", video?)] {
-        if !result.status.success() {
-            bail!("{name} download: {}", last_line(&result.stderr));
-        }
+/// Downloads audio, low-resolution video and captions one after another, without
+/// asking YouTube about the video again.
+pub fn media(dir: &Path) -> Result<Media> {
+    let output = yt_dlp(1200)
+        .args(["--load-info-json", INFO])
+        .args([
+            "-f",
+            "ba[ext=m4a]/ba,bv[height<=360][vcodec^=avc1]/bv[height<=360]",
+        ])
+        // Audio has no height, which tells the two files apart.
+        .args(["-o", "%(height&video|audio)s.media"])
+        .args(["--write-auto-subs", "--sub-langs", "en-orig"])
+        .args(["--sub-format", "json3", "-o", "subtitle:captions.%(ext)s"])
+        // Otherwise missing captions make yt-dlp ask YouTube about the video again.
+        .args(["--sleep-requests", "1", "--ignore-errors"])
+        .current_dir(dir)
+        .output()
+        .context("running yt-dlp")?;
+    let (audio, video) = (dir.join("audio.media"), dir.join("video.media"));
+    // Captions are optional, so failing to get only those is not an error.
+    if !audio.exists() || !video.exists() {
+        check("download", &output)?;
+        bail!("download: yt-dlp left no audio or no video");
     }
-    let captions = captions?;
-    if !captions.status.success() {
-        eprintln!("{id}: no captions: {}", last_line(&captions.stderr));
+    let captions = dir.join("captions.en-orig.json3");
+    if !captions.exists() {
+        eprintln!("no captions: {}", last_line(&output.stderr));
     }
-    let file = dir.join("captions.en-orig.json3");
     Ok(Media {
-        audio: dir.join("audio.wav"),
-        video: dir.join("video.mp4"),
-        captions: file.exists().then_some(file),
+        audio: to_wav(&audio)?,
+        video,
+        captions: captions.exists().then_some(captions),
     })
+}
+
+fn to_wav(audio: &Path) -> Result<PathBuf> {
+    let wav = audio.with_extension("wav");
+    let output = Command::new("ffmpeg")
+        .args(["-v", "error", "-i"])
+        .arg(audio)
+        .args(["-ac", "1", "-ar", "16000"])
+        .arg(&wav)
+        .output()
+        .context("starting ffmpeg")?;
+    ensure!(
+        output.status.success(),
+        "converting audio: {}",
+        last_line(&output.stderr)
+    );
+    Ok(wav)
+}
+
+/// YouTube refused this address, not one video. Asking again soon makes it worse.
+#[derive(Debug)]
+pub struct Blocked;
+
+impl std::fmt::Display for Blocked {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("YouTube refuses this address")
+    }
+}
+impl std::error::Error for Blocked {}
+
+fn check(what: &str, output: &Output) -> Result<()> {
+    if output.status.success() {
+        return Ok(());
+    }
+    let error = last_line(&output.stderr);
+    if is_block(&String::from_utf8_lossy(&output.stderr)) {
+        return Err(anyhow::Error::new(Blocked).context(format!("{what}: {error}")));
+    }
+    bail!("{what}: {error}")
+}
+
+fn is_block(stderr: &str) -> bool {
+    ["not a bot", "HTTP Error 429", "rate-limited by YouTube"]
+        .iter()
+        .any(|sign| stderr.contains(sign))
 }
 
 /// Recent uploads from the channel's public feed.
@@ -192,6 +211,17 @@ mod tests {
 
     #[test]
     fn refuses_anything_but_a_video_id() {
-        assert!(yt_dlp("--exec=true", 1).is_err());
+        assert!(video("--exec=true").is_err());
+    }
+
+    #[test]
+    fn tells_a_block_from_a_broken_video() {
+        assert!(is_block(
+            "ERROR: [youtube] xeEUPV25hcI: Sign in to confirm you’re not a bot. Use --cookies"
+        ));
+        assert!(!is_block("ERROR: [youtube] xeEUPV25hcI: Video unavailable"));
+        assert!(!is_block(
+            "ERROR: unable to download video data: HTTP Error 403: Forbidden"
+        ));
     }
 }

@@ -35,7 +35,9 @@ services:
     restart: unless-stopped
 
   # Downloads and analyses videos. Has no port: it asks the API for work.
+  # WORKERS=0 leaves it out, for when the worker runs elsewhere (compose.worker.yaml).
   worker:
+    scale: ${WORKERS:-1}
     image: juicer-skipper-worker:latest
     build: { context: ., target: worker }
     init: true

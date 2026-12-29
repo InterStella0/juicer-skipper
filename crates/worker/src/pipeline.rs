@@ -52,14 +52,25 @@ pub fn analyse(settings: &Settings, id: &str, channels: &[String]) -> Report {
         video: None,
         outcome: Outcome::NotEligible,
     };
-    report.outcome = run(settings, id, channels, &mut report).unwrap_or_else(|e| Outcome::Failed {
-        error: format!("{e:#}"),
+    report.outcome = run(settings, id, channels, &mut report).unwrap_or_else(|e| {
+        if e.is::<fetch::Blocked>() {
+            eprintln!("{id}: {e:#}");
+            return Outcome::Blocked;
+        }
+        Outcome::Failed {
+            error: format!("{e:#}"),
+        }
     });
     report
 }
 
 fn run(settings: &Settings, id: &str, channels: &[String], report: &mut Report) -> Result<Outcome> {
-    let info = fetch::info(id)?;
+    // Deleted when dropped, including on failure.
+    let dir = tempfile::Builder::new()
+        .prefix("video-")
+        .tempdir_in(&settings.scratch)
+        .context("creating a scratch directory")?;
+    let info = fetch::info(id, dir.path())?;
     let video = report.video.insert(info.video);
     let allowed = channels.is_empty() || channels.contains(&video.channel_id);
     if !allowed || info.live || !(1..=MAX_DURATION_MS).contains(&video.duration_ms) {
@@ -69,12 +80,7 @@ fn run(settings: &Settings, id: &str, channels: &[String], report: &mut Report) 
         return Ok(Outcome::NotReaction);
     }
 
-    // Deleted when dropped, including on failure.
-    let dir = tempfile::Builder::new()
-        .prefix("video-")
-        .tempdir_in(&settings.scratch)
-        .context("creating a scratch directory")?;
-    let media = fetch::media(id, dir.path())?;
+    let media = fetch::media(dir.path())?;
     let motion = motion::measure(&media.video)?;
     let audio = voice::load(&media.audio)?;
     let embeddings = voice::embeddings(&settings.model, settings.threads, &audio)?;
@@ -92,7 +98,8 @@ fn run(settings: &Settings, id: &str, channels: &[String], report: &mut Report) 
 /// Saves a voiceprint from seconds `from..to`, where only the target speaker talks.
 pub fn enrol(settings: &Settings, id: &str, from: usize, to: usize) -> Result<()> {
     let dir = tempfile::tempdir_in(&settings.scratch)?;
-    let media = fetch::media(id, dir.path())?;
+    fetch::info(id, dir.path())?;
+    let media = fetch::media(dir.path())?;
     let audio = voice::load(&media.audio)?;
     let embeddings = voice::embeddings(&settings.model, settings.threads, &audio)?;
     voice::save(&settings.voiceprint, &voice::enrol(&embeddings, from, to)?)

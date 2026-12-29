@@ -69,6 +69,8 @@ pub enum Outcome {
     Failed {
         error: String,
     },
+    /// YouTube refused the worker itself, so the video is not to blame.
+    Blocked,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

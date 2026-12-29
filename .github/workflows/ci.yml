@@ -65,7 +65,8 @@ jobs:
           DATABASE_URL: postgres://example
           SKIPPER_SUBNET: 192.0.2.0/24
           VOICEPRINT_FILE: /dev/null
-        run: for part in staging prod; do docker compose -f compose.$part.yaml config --quiet; done
+          API_URL: https://example.com
+        run: for part in staging prod worker; do docker compose -f compose.$part.yaml config --quiet; done
       - if: failure()
         run: docker compose logs --tail 100
 

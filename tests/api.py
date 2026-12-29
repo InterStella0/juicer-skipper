@@ -116,6 +116,14 @@ try:
     check("heartbeat", call("POST", f"{path}/heartbeat", job["leaseToken"], WORKER)[0], 204)
     check("heartbeat with a wrong lease", call("POST", f"{path}/heartbeat", "other", WORKER)[0], 409)
 
+    # YouTube refuses the worker: the video waits without losing one of its attempts.
+    blocked = {"detectorVersion": 1, "video": None, "outcome": {"status": "blocked"}}
+    call("POST", f"{path}/result", {"leaseToken": job["leaseToken"], "report": blocked}, WORKER)
+    check("a refused worker gives the job back", sql(
+        f"SELECT status, attempts, available_at > now() FROM analyses WHERE id = {job['analysisId']}"), "queued|0|t")
+    sql(f"UPDATE analyses SET available_at = now() WHERE id = {job['analysisId']}")
+    job = lease()
+
     # The worker disappears: the lease runs out and the job can be taken again.
     sql(f"UPDATE analyses SET lease_until = now() - interval '1 second' WHERE id = {job['analysisId']}")
     again = lease()
