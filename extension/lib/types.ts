@@ -1,3 +1,5 @@
+import type { Pause } from './detect';
+
 declare global {
   const __API_URL__: string;
 }
@@ -30,6 +32,8 @@ export interface VideoSegments {
   videoId: string;
   status: Status;
   durationMs?: number;
+  /** Found by viewers' browsers, so parts may be missing. */
+  partial?: boolean;
   segments: Segment[];
 }
 
@@ -46,4 +50,5 @@ export type Message =
   | { type: 'channels' }
   | { type: 'segments'; videoId: string }
   | { type: 'request'; videoId: string }
-  | { type: 'events'; videoId: string; events: ViewerEvent[] };
+  | { type: 'events'; videoId: string; events: ViewerEvent[] }
+  | { type: 'pauses'; videoId: string; durationMs: number; pauses: Pause[] };

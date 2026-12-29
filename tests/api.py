@@ -171,6 +171,40 @@ try:
     check("reject", call("POST", f"/admin/segments/{first}/review", "rejected", ADMIN)[0], 204)
     check("rejected is hidden at once", first in [s["id"] for s in segments()["segments"]], False)
 
+    # Browsers fill in while the worker has not analysed a video.
+    sql(f"DELETE FROM videos WHERE id = '{VIDEO}'")
+    redis("FLUSHALL")
+
+    def find(client, *pauses, length=600000):
+        body = {"clientId": str(client), "durationMs": length,
+                "pauses": [{"startMs": a, "endMs": b} for a, b in pauses]}
+        return call("POST", f"/v1/videos/{VIDEO}/pauses", body)[0]
+
+    check("one browser is not enough", (find(people[0], (60000, 90000)), find(people[0], (60000, 90000))), (202, 202))
+    check("nothing is published yet", segments()["status"], "unknown")
+    check("another edit of the video does not count", find(people[1], (60000, 90000), length=700000), 202)
+    check("still nothing", segments()["status"], "unknown")
+    check("a second browser agrees", find(people[1], (60500, 89750), (300000, 310000)), 202)
+    guess = segments()
+    check("offered as a button", [(s["startMs"], s["endMs"], s["action"]) for s in guess["segments"]],
+          [(60500, 89750, "button")])
+    check("marked as partial", (guess["status"], guess["partial"], guess["durationMs"]), ("ready", True, 600000))
+    check("a third browser adds one", find(people[2], (60250, 90000), (300250, 310000)), 202)
+    more = segments()["segments"]
+    check("and keeps the first", (len(more), more[0]["id"]), (2, guess["segments"][0]["id"]))
+    check("backwards pause", find(people[0], (9000, 3000)), 400)
+    check("pause after the end", find(people[0], (590000, 610000)), 400)
+
+    check("the worker is still asked", call("POST", f"/v1/videos/{VIDEO}/request")[0], 202)
+    job = lease()
+    check("and gets the job", job["videoId"], VIDEO)
+    call("POST", f"/internal/analyses/{job['analysisId']}/result", {"leaseToken": job["leaseToken"], "report": report}, WORKER)
+    full = segments()
+    check("its analysis replaces the guesses", (full["partial"], len(full["segments"])), (False, 3))
+    find(people[0], (500000, 520000)), find(people[1], (500000, 520000))
+    check("which browsers no longer change", segments(), full)
+    redis("FLUSHALL")
+
     codes = [call("POST", f"/v1/videos/{VIDEO}/request")[0] for _ in range(31)]
     check("rate limit", (codes[0], codes[-1]), (202, 429))
 finally:

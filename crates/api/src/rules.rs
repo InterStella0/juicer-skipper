@@ -14,6 +14,8 @@ const MIN_PEOPLE: i64 = 3;
 const REACTION_MS: i32 = 10_000;
 /// Skips starting within this distance belong to the same spot.
 const CLUSTER_MS: i32 = 10_000;
+/// Two browsers mean the same pause, or the same edit of a video, within this distance.
+pub const SAME_MS: i32 = 1_500;
 const LEAD_SHARE: f64 = 0.3;
 const UNDO_SHARE: f64 = 0.3;
 
@@ -64,6 +66,26 @@ pub struct Span {
     pub client: Uuid,
     pub from_ms: i32,
     pub to_ms: i32,
+}
+
+/// Pauses that two different browsers found, as the part both agree on.
+/// None overlap each other or `taken`.
+pub fn agreed(found: &[Span], taken: &[(i32, i32)]) -> Vec<(i32, i32)> {
+    let mut taken = taken.to_vec();
+    let mut out = Vec::new();
+    for (i, a) in found.iter().enumerate() {
+        for b in &found[i + 1..] {
+            let same = a.client != b.client
+                && (a.from_ms - b.from_ms).abs() <= SAME_MS
+                && (a.to_ms - b.to_ms).abs() <= SAME_MS;
+            let (from, to) = (a.from_ms.max(b.from_ms), a.to_ms.min(b.to_ms));
+            if same && from < to && taken.iter().all(|t| to <= t.0 || from >= t.1) {
+                taken.push((from, to));
+                out.push((from, to));
+            }
+        }
+    }
+    out
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -175,6 +197,22 @@ mod tests {
             from_ms: from,
             to_ms: to,
         }
+    }
+
+    #[test]
+    fn a_pause_needs_two_browsers() {
+        let one = [span(1, 60_000, 90_000), span(1, 60_250, 90_000)];
+        assert!(agreed(&one, &[]).is_empty());
+        let apart = [span(1, 60_000, 90_000), span(2, 60_000, 95_000)];
+        assert!(agreed(&apart, &[]).is_empty());
+
+        let three = [
+            span(1, 60_000, 90_000),
+            span(2, 60_500, 89_750),
+            span(3, 60_250, 90_000),
+        ];
+        assert_eq!(agreed(&three, &[]), [(60_500, 89_750)]);
+        assert!(agreed(&three, &[(80_000, 100_000)]).is_empty());
     }
 
     #[test]

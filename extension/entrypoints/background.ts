@@ -8,6 +8,10 @@ const call = (path: string, init?: RequestInit) =>
     ...init,
   });
 
+/** Finishes even if the page is closing. */
+const send = (path: string, body: string) =>
+  call(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true });
+
 async function handle(message: Message): Promise<unknown> {
   switch (message.type) {
     case 'channels':
@@ -24,8 +28,13 @@ async function handle(message: Message): Promise<unknown> {
         clientId: await clientId(),
         events: message.events,
       });
-      const headers = { 'Content-Type': 'application/json' };
-      return (await call('/events', { method: 'POST', headers, body, keepalive: true })).ok;
+      return (await send('/events', body)).ok;
+    }
+    case 'pauses': {
+      if (!(await settings.getValue()).findPauses) return false;
+      const { videoId, durationMs, pauses } = message;
+      const body = JSON.stringify({ clientId: await clientId(), durationMs, pauses });
+      return (await send(`/videos/${videoId}/pauses`, body)).ok;
     }
   }
 }

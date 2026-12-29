@@ -9,6 +9,7 @@ A browser extension that skips the parts of xQc reaction videos where the video 
 1. **The server analyses each video once.** It only looks at videos on xQc's channels with "React" in the title.
 2. **The extension gets the times.** It jumps over sure pauses, offers a Skip button for likely ones (or for all, if you set it to ask), and leaves him talking over a playing video alone unless you ask.
 3. **Viewers can improve it.** If they agree to share, their skips and undos adjust the results.
+4. **Viewers' browsers fill in.** While a video has no full analysis, the extensions of people who agree look for a frozen picture as they watch. Only the times are sent. When two browsers find the same pause, it becomes a Skip button.
 
 A pause has to pass two tests, four times a second:
 
@@ -17,12 +18,17 @@ A pause has to pass two tests, four times a second:
 | Is the video paused? | The source picture is frozen, or drifts at one steady rate because an editor added a slow zoom |
 | Is xQc talking? | The sound matches his voiceprint |
 
+Browsers only do the first test, with a minimum of 6 seconds ([`detect.ts`](extension/lib/detect.ts)). On five videos this found 26 pauses: 23 that the server also found and 3 it did not. It missed 4 of the server's 28 pauses of that length. Those are the same videos the 6 seconds was chosen on, measured from the server's copies.
+
 The automatic captions raise or lower the confidence. The rules are in [`detect.rs`](crates/worker/src/detect.rs), and what viewers' skips can change is in [`rules.rs`](crates/api/src/rules.rs).
 
 ### Known limits
 
 - A skip can end a second or two late when the picture barely moves after the video resumes.
 - Talking over a web page or still image can count as a pause.
+- A pause found by browsers may be a still picture with the source's own narrator, so it is only offered as a button.
+- Browsers only find pauses that people watch to the end, plus 10 seconds.
+- Two browsers are enough to publish a pause, and nothing proves that they belong to different people.
 - Reactions without "React" in the title are missed.
 - How many pauses it misses has not been measured. On three videos not used for tuning, five frames from each of 50 automatic skips were checked by eye; one ran about 1.5 seconds into the source.
 

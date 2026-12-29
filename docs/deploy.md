@@ -75,6 +75,6 @@ Update `yt-dlp` in the `Dockerfile` when downloads start failing. YouTube change
 
 To build them yourself, run `API_URL=https://DOMAIN npm run zip` in `extension/`.
 
-- **Both:** describe the single purpose, link to `/privacy/`, and declare that video IDs on supported channels are sent, plus skips and watched parts for people who agree.
+- **Both:** describe the single purpose, link to `/privacy/`, and declare that video IDs on supported channels are sent, plus skips and watched parts, and the times of frozen pictures, for people who agree to each. Say that the picture is checked on the device and never sent. In Firefox these are `browsingActivity`, `websiteActivity` and `websiteContent`.
 - **Chrome:** developer account, 128×128 icon (`extension/public/icon/128.png`) and at least one 1280×800 screenshot.
 - **Firefox:** upload the `sources` zip too, because the code is bundled. Tell the reviewer to build it with `npm ci && API_URL=https://DOMAIN npm run zip`.

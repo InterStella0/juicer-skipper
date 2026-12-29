@@ -5,6 +5,8 @@ const ID = 'xeEUPV25hcI';
 const build = new URL('../.output/chrome-mv3', import.meta.url).pathname;
 const watchPage = readFileSync(new URL('./watch.html', import.meta.url), 'utf8');
 
+const clip = readFileSync(new URL('./clip.webm', import.meta.url));
+
 const ready = {
   videoId: ID,
   status: 'ready',
@@ -28,7 +30,9 @@ test.beforeEach(async () => {
     args: [`--disable-extensions-except=${build}`, `--load-extension=${build}`, '--autoplay-policy=no-user-gesture-required'],
   });
   await context.route('https://www.youtube.com/**', (route) =>
-    route.fulfill({ contentType: 'text/html', body: watchPage }));
+    route.request().url().endsWith('/clip.webm')
+      ? route.fulfill({ contentType: 'video/webm', body: clip })
+      : route.fulfill({ contentType: 'text/html', body: watchPage }));
   await context.route('http://localhost:8090/**', (route) => {
     const path = new URL(route.request().url()).pathname;
     calls.push({ path, body: route.request().postDataJSON() });
@@ -147,4 +151,50 @@ test('shares skips after a yes', async () => {
   expect(body.videoId).toBe(ID);
   expect(body.clientId).toMatch(/^[0-9a-f-]{36}$/);
   expect(body.events).toContainEqual(expect.objectContaining({ kind: 'auto_skip', segmentId: 1 }));
+});
+
+const unknown = { videoId: ID, status: 'unknown', segments: [] };
+const reports = () => calls.filter((c) => c.path === `/v1/videos/${ID}/pauses`);
+/** Watches the clip with a frozen picture from 12 to 20 seconds, then leaves. */
+const watchClip = async () => {
+  const page = await open('&clip');
+  await expect.poll(() => calls.some((c) => c.path.endsWith('/segments'))).toBe(true);
+  await page.waitForTimeout(500);
+  await page.evaluate(() => {
+    const v = document.querySelector('video')!;
+    v.playbackRate = 2;
+    return v.play();
+  });
+  await expect.poll(() => time(page), { timeout: 25_000 }).toBeGreaterThan(31.5);
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  await page.waitForTimeout(500);
+};
+
+test('looks for pauses only after a yes', async () => {
+  answer = unknown;
+  await watchClip();
+  expect(reports()).toEqual([]);
+});
+
+test('finds a pause in the picture and shares only its times', async () => {
+  answer = unknown;
+  const setup = await welcome();
+  await setup.getByRole('button', { name: 'Help find pauses' }).click();
+  await expect(setup.getByRole('status')).toContainText('help find pauses');
+  await watchClip();
+  expect(reports()).toHaveLength(1);
+  const { body } = reports()[0]!;
+  expect(Object.keys(body).sort()).toEqual(['clientId', 'durationMs', 'pauses']);
+  expect(body.pauses).toHaveLength(1);
+  expect(Math.abs(body.pauses[0].startMs - 12_000)).toBeLessThanOrEqual(500);
+  expect(Math.abs(body.pauses[0].endMs - 20_000)).toBeLessThanOrEqual(500);
+});
+
+test('does not look when the server has analysed the video', async () => {
+  const setup = await welcome();
+  await setup.getByRole('button', { name: 'Help find pauses' }).click();
+  await expect(setup.getByRole('status')).toContainText('help find pauses');
+  answer = { ...ready, durationMs: 32_000, segments: [] };
+  await watchClip();
+  expect(reports()).toEqual([]);
 });

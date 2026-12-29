@@ -20,7 +20,7 @@
       <h1>Juicer Skipper is ready</h1>
       <p>Open an xQc reaction video. Pauses get skipped, and Undo takes you back.</p>
       <p>On xQc’s channels, the video’s ID is sent to our server to get its skips.</p>
-      <section id="question">
+      <section data-question="shareSkips">
         <h2>Share your skips?</h2>
         <p>It helps fix wrong ones. On xQc’s channels only, it sends:</p>
         <ul>
@@ -29,8 +29,21 @@
         </ul>
         <p>No name, account or other browsing. Raw records are deleted after 90 days. Change your mind any time in the menu.</p>
         <div class="answers">
-          <button type="button" data-share="yes">Share my skips</button>
-          <button type="button" data-share="no">Don’t share</button>
+          <button type="button" data-answer="yes">Share my skips</button>
+          <button type="button" data-answer="no">Don’t share</button>
+        </div>
+      </section>
+      <section data-question="findPauses">
+        <h2>Help find pauses?</h2>
+        <p>Some videos have no skips yet. While you watch one of those on xQc’s channels, the extension can check on your device when the picture is frozen. It sends:</p>
+        <ul>
+          <li>when each pause starts and ends, and the video’s length</li>
+          <li>the same kind of random weekly ID</li>
+        </ul>
+        <p>The picture never leaves your device, and sound isn’t used.</p>
+        <div class="answers">
+          <button type="button" data-answer="yes">Help find pauses</button>
+          <button type="button" data-answer="no">No thanks</button>
         </div>
       </section>
       <p id="done" role="status"></p>

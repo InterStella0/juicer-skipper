@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { type Motion, pauses } from './detect';
+import { brightness, compare, HEIGHT, WIDTH } from './motion';
 import { Recorder } from './recorder';
 import { defaults, fromSwitch, type Settings } from './settings';
 import { Skipper } from './skipper';
@@ -91,5 +93,59 @@ describe('Recorder', () => {
       { kind: 'watched', fromMs: 60_000, toMs: 70_000 },
     ]);
     expect(r.take()).toEqual([]);
+  });
+});
+
+describe('pauses', () => {
+  /** Builds motion from [seconds, typical, busiest] pieces, four samples a second. */
+  const picture = (...parts: [number, number, number][]): Motion[] =>
+    parts.flatMap(([seconds, typical, busiest]) =>
+      Array.from({ length: seconds * 4 }, () => ({ typical, busiest })));
+
+  it('finds a frozen picture', () => {
+    expect(pauses(picture([20, 8, 20], [10, 0, 0.1], [20, 8, 20]))).toEqual([
+      { startMs: 20_000, endMs: 30_000 },
+    ]);
+  });
+
+  it('finds a slow zoom, but not a scene that barely moves', () => {
+    const zoom = picture([20, 8, 20], [20, 0.8, 4], [20, 8, 20]);
+    expect(pauses(zoom)).toHaveLength(1);
+    const cars = zoom.map((m, i) =>
+      i >= 80 && i < 160 ? { typical: 0.3, busiest: [0.7, 2.8, 1.2, 2.1][i % 4]! } : m);
+    expect(pauses(cars)).toEqual([]);
+  });
+
+  it('ignores a flicker inside a pause', () => {
+    const flicker = picture([20, 8, 20], [10, 0, 0], [0.5, 8, 20], [10, 0, 0], [20, 8, 20]);
+    expect(pauses(flicker)).toEqual([{ startMs: 20_000, endMs: 40_500 }]);
+  });
+
+  it('leaves out short stills, outros and pauses seen only in part', () => {
+    expect(pauses(picture([1, 8, 20], [10, 0, 0], [20, 8, 20]))).toEqual([]);
+    expect(pauses(picture([20, 8, 20], [4, 0, 0], [20, 8, 20]))).toEqual([]);
+    expect(pauses(picture([20, 8, 20], [60, 0, 0]))).toEqual([]);
+    expect(pauses(picture([20, 8, 20], [10, 0, 0], [5, 8, 20]))).toEqual([]);
+  });
+});
+
+describe('motion', () => {
+  const frame = (paint: (x: number, y: number) => number) => {
+    const rgba = new Uint8ClampedArray(WIDTH * HEIGHT * 4).fill(255);
+    for (let i = 0; i < WIDTH * HEIGHT; i++) {
+      rgba.fill(paint(i % WIDTH, Math.floor(i / WIDTH)), i * 4, i * 4 + 3);
+    }
+    return brightness(rgba);
+  };
+
+  it('ignores the half with the facecam and chat', () => {
+    const still = frame(() => 100);
+    expect(compare(still, frame((x) => (x < WIDTH / 2 ? 200 : 100)))).toEqual({ typical: 0, busiest: 0 });
+    expect(compare(still, frame((x) => (x < WIDTH / 2 ? 100 : 104)))).toEqual({ typical: 4, busiest: 4 });
+  });
+
+  it('tells a busy corner from a moving picture', () => {
+    const corner = frame((x, y) => (x >= 260 && y < 60 ? 150 : 100));
+    expect(compare(frame(() => 100), corner)).toEqual({ typical: 0, busiest: 50 });
   });
 });

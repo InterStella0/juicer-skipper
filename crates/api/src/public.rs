@@ -67,7 +67,29 @@ struct Segments {
     /// Skip nothing if the player shows a different length.
     #[oai(skip_serializing_if_is_none)]
     duration_ms: Option<i32>,
+    /// Found by viewers' browsers while the full analysis is missing.
+    partial: bool,
     segments: Vec<Segment>,
+}
+
+#[derive(Object)]
+#[oai(rename_all = "camelCase")]
+struct Pause {
+    #[oai(validator(minimum(value = "0")))]
+    start_ms: i32,
+    end_ms: i32,
+}
+
+#[derive(Object)]
+#[oai(rename_all = "camelCase")]
+struct Found {
+    /// Random, and replaced by the extension every week.
+    client_id: Uuid,
+    /// Length of the video in this browser's player.
+    #[oai(validator(minimum(value = "1")))]
+    duration_ms: i32,
+    #[oai(validator(min_items = 1, max_items = 100))]
+    pauses: Vec<Pause>,
 }
 
 #[derive(Enum, Clone, Copy, PartialEq, Eq)]
@@ -185,6 +207,31 @@ impl Public {
         Ok(if queued { Accepted::Ok } else { Accepted::Busy })
     }
 
+    /// Pauses found by the browsers of viewers who agreed to it.
+    #[oai(path = "/videos/:id/pauses", method = "post")]
+    async fn pauses(
+        &self,
+        id: Path<String>,
+        body: Json<Found>,
+        ip: RealIp,
+    ) -> poem::Result<Accepted> {
+        let pauses: Vec<_> = body.pauses.iter().map(|p| (p.start_ms, p.end_ms)).collect();
+        let valid = |&(start, end): &(i32, i32)| start < end && end <= body.duration_ms;
+        if !is_video_id(&id) || !pauses.iter().all(valid) {
+            return Ok(Accepted::Invalid);
+        }
+        if !self.0.cache.allow("pauses", &who(ip), 120, 3600).await {
+            return Ok(Accepted::TooMany);
+        }
+        let published = db::add_found(&self.0.db, &id, body.client_id, body.duration_ms, &pauses)
+            .await
+            .map_err(fail)?;
+        if published {
+            self.0.cache.forget(&id).await;
+        }
+        Ok(Accepted::Ok)
+    }
+
     /// Skips shared by viewers who agreed to it.
     #[oai(path = "/events", method = "post")]
     async fn events(&self, body: Json<Events>, ip: RealIp) -> poem::Result<Accepted> {
@@ -235,6 +282,7 @@ impl Public {
             video_id: id.to_owned(),
             status: Status::Unknown,
             duration_ms: None,
+            partial: false,
             segments: Vec::new(),
         };
         let Some(video) = db::video_status(&self.0.db, id).await? else {
@@ -250,6 +298,7 @@ impl Public {
         };
         if out.status == Status::Ready {
             out.duration_ms = video.duration_ms;
+            out.partial = video.partial;
             let rows = db::segments(&self.0.db, video.analysis_id).await?;
             out.segments = rows.into_iter().filter_map(publish).collect();
         }

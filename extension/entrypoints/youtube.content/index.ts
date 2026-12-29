@@ -2,7 +2,8 @@ import './style.css';
 import { api } from '@/lib/api';
 import { Session } from '@/lib/session';
 import { settings } from '@/lib/settings';
-import type { Channel } from '@/lib/types';
+import type { Channel, VideoSegments } from '@/lib/types';
+import { Watcher } from '@/lib/watcher';
 import * as youtube from '@/lib/youtube';
 
 /** Waits between checks while a video is being analysed. */
@@ -11,7 +12,15 @@ const POLL_SECONDS = [15, 30, 60, 60, 120, 120, 300, 300, 300, 300];
 export default defineContentScript({
   matches: ['https://www.youtube.com/*'],
   async main(ctx) {
-    let current: { videoId: string; stop: AbortController; session?: Session } | null = null;
+    interface Current {
+      videoId: string;
+      stop: AbortController;
+      session?: Session;
+      /** The full analysis is missing, so looking for pauses here helps. */
+      incomplete?: boolean;
+      watcher?: Watcher;
+    }
+    let current: Current | null = null;
     let channels: Channel[] | null = null;
 
     const wait = (seconds: number) =>
@@ -28,15 +37,40 @@ export default defineContentScript({
       return false;
     }
 
+    /** Starts or stops looking for pauses in the video that is open. */
+    function updateWatcher(wanted: boolean) {
+      if (!current) return;
+      const element = youtube.videoElement();
+      if (!wanted || !current.incomplete) {
+        current.watcher?.destroy();
+        current.watcher = undefined;
+      } else if (!current.watcher && element) {
+        const { videoId } = current;
+        current.watcher = new Watcher(element, (durationMs, pauses) => {
+          api.pauses(videoId, durationMs, pauses).catch(() => {});
+        });
+      }
+    }
+
+    async function noteStatus({ status, partial }: VideoSegments, signal: AbortSignal) {
+      const { findPauses } = await settings.getValue();
+      if (signal.aborted || !current) return;
+      const missing = ['unknown', 'queued', 'running', 'failed'].includes(status) || !!partial;
+      current.incomplete = missing && youtube.isReaction();
+      updateWatcher(findPauses);
+    }
+
     async function open(videoId: string, signal: AbortSignal) {
       if (!(await isSupported(videoId, signal)) || signal.aborted) return;
       let found = await api.segments(videoId);
-      if (found.status === 'unknown') await api.request(videoId);
+      await noteStatus(found, signal);
+      if (found.status === 'unknown' || found.partial) await api.request(videoId);
       for (const seconds of POLL_SECONDS) {
         if (!['unknown', 'queued', 'running'].includes(found.status)) break;
         await wait(seconds);
         if (signal.aborted) return;
         found = await api.segments(videoId);
+        await noteStatus(found, signal);
       }
       const chosen = await settings.getValue();
       const element = youtube.videoElement();
@@ -50,6 +84,7 @@ export default defineContentScript({
       if (videoId === (current?.videoId ?? null)) return;
       current?.stop.abort();
       current?.session?.destroy();
+      current?.watcher?.destroy();
       current = videoId ? { videoId, stop: new AbortController() } : null;
       if (current) {
         // The player works as usual when the service cannot be reached.
@@ -57,9 +92,15 @@ export default defineContentScript({
       }
     }
 
-    settings.watch((value) => current?.session?.update(value));
+    settings.watch((value) => {
+      current?.session?.update(value);
+      updateWatcher(value.findPauses);
+    });
     ctx.addEventListener(document, 'yt-navigate-finish' as keyof DocumentEventMap, navigate);
-    ctx.onInvalidated(() => current?.session?.destroy());
+    ctx.onInvalidated(() => {
+      current?.session?.destroy();
+      current?.watcher?.destroy();
+    });
     navigate();
   },
 });
