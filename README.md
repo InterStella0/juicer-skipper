@@ -41,7 +41,7 @@ cp .env.example .env     # then fill in the three secrets
 docker compose up -d --build
 ```
 
-The site and API are at http://localhost:8090. As soon as the worker starts, it also analyses recent reaction uploads. To run everything else without it, use `docker compose up -d nginx`.
+The site and API are at http://localhost:8090. The API also queues recent reaction uploads every 15 minutes, so the worker starts on those right away. To run everything else without the worker, use `docker compose up -d nginx`.
 
 | Command | What it does |
 |---|---|
@@ -78,7 +78,7 @@ It talks to `http://localhost:8090` unless you build with `API_URL=https://your-
 | Path | Contents |
 |---|---|
 | `crates/worker` | Downloads, analyses and deletes videos. Contacts YouTube and the downloader sites |
-| `crates/api` | Public API, job queue, review endpoints (Poem, Postgres, Redis as a cache). Asks YouTube's API for titles and channels |
+| `crates/api` | Public API, job queue, review endpoints (Poem, Postgres, Redis as a cache). Asks YouTube's API for titles, channels and new uploads |
 | `crates/core` | Types shared by both |
 | `extension` | The browser extension (WXT) |
 | `web` | The website (Astro) |

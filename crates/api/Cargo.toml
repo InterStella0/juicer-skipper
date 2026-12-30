@@ -9,6 +9,7 @@ anyhow.workspace = true
 poem = "3.1.12"
 poem-openapi = { version = "5.1.16", features = ["uuid"] }
 redis = { version = "1", features = ["connection-manager", "tokio-comp"] }
+roxmltree = "0.21"
 serde.workspace = true
 serde_json.workspace = true
 skipper-core.workspace = true

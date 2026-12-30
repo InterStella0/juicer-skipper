@@ -55,6 +55,7 @@ dependencies = [
  "poem",
  "poem-openapi",
  "redis",
+ "roxmltree",
  "serde",
  "serde_json",
  "skipper-core",
@@ -2950,7 +2951,6 @@ name = "worker"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "roxmltree",
  "serde",
  "serde_json",
  "sherpa-onnx",

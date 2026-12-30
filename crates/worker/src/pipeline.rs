@@ -27,8 +27,16 @@ pub struct Settings {
     pub threads: usize,
     /// Tried in order until one has the video.
     pub sources: Vec<Source>,
-    /// When a source that refused this computer may be asked again.
-    pub resting: RefCell<HashMap<Source, Instant>>,
+    /// Sources that refused this computer the last time they were asked.
+    pub resting: RefCell<HashMap<Source, Rest>>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Rest {
+    /// When it may be asked again.
+    until: Instant,
+    /// How often it refused in a row.
+    refusals: usize,
 }
 
 impl Settings {
@@ -49,6 +57,18 @@ impl Settings {
             )?,
             resting: RefCell::default(),
         })
+    }
+}
+
+impl Settings {
+    /// How long until any source may be asked.
+    pub fn rest_left(&self) -> Duration {
+        let resting = self.resting.borrow();
+        let left = |source| match resting.get(source) {
+            Some(rest) => rest.until.saturating_duration_since(Instant::now()),
+            None => Duration::ZERO,
+        };
+        self.sources.iter().map(left).min().unwrap_or_default()
     }
 }
 
@@ -120,22 +140,28 @@ fn run(
 fn first<T>(settings: &Settings, mut get: impl FnMut(Source, TempDir) -> Result<T>) -> Result<T> {
     let mut failure = None;
     for &source in &settings.sources {
-        let until = settings.resting.borrow().get(&source).copied();
-        if until.is_some_and(|until| Instant::now() < until) {
+        let last = settings.resting.borrow().get(&source).copied();
+        if last.is_some_and(|rest| Instant::now() < rest.until) {
             continue;
         }
         let dir = tempfile::Builder::new()
             .prefix("video-")
             .tempdir_in(&settings.scratch)
             .context("creating a scratch directory")?;
-        let error = match get(source, dir) {
+        let got = get(source, dir);
+        if !matches!(&got, Err(e) if e.is::<fetch::Blocked>()) {
+            settings.resting.borrow_mut().remove(&source);
+        }
+        let error = match got {
             Ok(got) => return Ok(got),
             Err(error) => error,
         };
         eprintln!("{}: {error:#}", source.name());
         if error.is::<fetch::Blocked>() {
-            let until = Instant::now() + rest(source);
-            settings.resting.borrow_mut().insert(source, until);
+            let refusals = last.map_or(0, |rest| rest.refusals) + 1;
+            let until = Instant::now() + rest(source, refusals);
+            let rest = Rest { until, refusals };
+            settings.resting.borrow_mut().insert(source, rest);
             // Any other failure says more about the video.
             failure.get_or_insert(error);
         } else {
@@ -145,11 +171,16 @@ fn first<T>(settings: &Settings, mut get: impl FnMut(Source, TempDir) -> Result<
     Err(failure.unwrap_or_else(|| fetch::Blocked("every source").into()))
 }
 
-fn rest(source: Source) -> Duration {
-    Duration::from_secs(match source {
-        Source::Youtube => 24 * 3600,
-        Source::Site(_) => 3600,
-    })
+/// How long to leave a source alone after it refused `refusals` times in a row. Asking
+/// YouTube again soon makes it worse.
+fn rest(source: Source, refusals: usize) -> Duration {
+    let hours = match (source, refusals) {
+        (Source::Site(_), _) => 1,
+        (Source::Youtube, ..=1) => 24,
+        (Source::Youtube, 2) => 48,
+        (Source::Youtube, _) => 7 * 24,
+    };
+    Duration::from_secs(hours * 3600)
 }
 
 /// Saves a voiceprint from seconds `from..to`, where only the target speaker talks.
@@ -202,6 +233,41 @@ mod tests {
             assert!(got.is_ok());
         }
         assert_eq!(asked, [Source::Youtube, SITE, SITE]);
+    }
+
+    #[test]
+    fn waits_only_for_the_first_source_to_be_ready() {
+        let settings = settings();
+        assert_eq!(settings.rest_left(), Duration::ZERO);
+        first(&settings, |_, _| -> Result<()> { Err(blocked()) }).unwrap_err();
+        let left = settings.rest_left().as_secs();
+        assert!((3500..=3600).contains(&left), "{left}");
+    }
+
+    #[test]
+    fn leaves_youtube_alone_for_longer_each_time() {
+        let settings = settings();
+        let left = || {
+            let until = settings.resting.borrow()[&Source::Youtube].until;
+            (until - Instant::now()).as_secs().div_ceil(3600)
+        };
+        let wake = || {
+            for rest in settings.resting.borrow_mut().values_mut() {
+                rest.until = Instant::now();
+            }
+        };
+        for hours in [24, 48, 168, 168] {
+            first(&settings, |_, _| -> Result<()> { Err(blocked()) }).unwrap_err();
+            assert_eq!(left(), hours);
+            wake();
+        }
+        // An answer, even a bad one, ends the row.
+        first(&settings, |_, _| -> Result<()> {
+            Err(anyhow::anyhow!("no such video"))
+        })
+        .unwrap_err();
+        first(&settings, |_, _| -> Result<()> { Err(blocked()) }).unwrap_err();
+        assert_eq!(left(), 24);
     }
 
     #[test]

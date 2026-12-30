@@ -7,7 +7,7 @@ use std::{
 
 use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
-use skipper_core::{Upload, VideoInfo, is_video_id};
+use skipper_core::{VideoInfo, is_video_id};
 
 use crate::{
     captions::{self, Word},
@@ -221,38 +221,6 @@ fn is_block(stderr: &str) -> bool {
         .any(|sign| stderr.contains(sign))
 }
 
-/// Recent uploads from the channel's public feed.
-pub fn uploads(channel_id: &str) -> Result<Vec<Upload>> {
-    let feed = ureq::get("https://www.youtube.com/feeds/videos.xml")
-        .query("channel_id", channel_id)
-        .call()?
-        .body_mut()
-        .read_to_string()?;
-    parse_feed(&feed, channel_id)
-}
-
-fn parse_feed(xml: &str, channel_id: &str) -> Result<Vec<Upload>> {
-    let doc = roxmltree::Document::parse(xml).context("feed is not XML")?;
-    let text = |entry: roxmltree::Node, name: &str| {
-        entry
-            .children()
-            .find(|n| n.tag_name().name() == name)?
-            .text()
-            .map(str::to_owned)
-    };
-    Ok(doc
-        .descendants()
-        .filter(|n| n.tag_name().name() == "entry")
-        .filter_map(|entry| {
-            Some(Upload {
-                video_id: text(entry, "videoId").filter(|id| is_video_id(id))?,
-                channel_id: channel_id.to_owned(),
-                title: text(entry, "title")?,
-            })
-        })
-        .collect())
-}
-
 pub fn last_line(stderr: &[u8]) -> String {
     let text = String::from_utf8_lossy(stderr);
     text.lines()
@@ -266,17 +234,6 @@ pub fn last_line(stderr: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn reads_a_feed() {
-        let xml = r#"<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns="http://www.w3.org/2005/Atom">
-            <title>xQc</title>
-            <entry><yt:videoId>xeEUPV25hcI</yt:videoId><title>A &amp; B | xQc Reacts</title></entry>
-            <entry><yt:videoId>bad id</yt:videoId><title>Ignored</title></entry></feed>"#;
-        let got = parse_feed(xml, "UC1").unwrap();
-        assert_eq!(got.len(), 1);
-        assert_eq!(got[0].title, "A & B | xQc Reacts");
-    }
 
     #[test]
     fn reads_the_list_of_sources() {

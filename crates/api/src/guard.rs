@@ -10,8 +10,8 @@ use crate::{App, db};
 
 /// Videos one address may have looked up per hour.
 const LOOKUPS: i64 = 30;
-/// Below the 10,000 a day that YouTube allows.
-const LOOKUPS_BY_ALL: i64 = 9_000;
+/// YouTube allows 10,000 calls a day. Looking for new uploads takes about 1,500 of them.
+const LOOKUPS_BY_ALL: i64 = 8_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {

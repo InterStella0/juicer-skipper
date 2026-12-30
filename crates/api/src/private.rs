@@ -7,14 +7,13 @@ use poem::{
     web::{Data, Json, Path},
 };
 use serde::{Deserialize, Serialize};
-use skipper_core::{LeasedReport, Upload};
+use skipper_core::LeasedReport;
 
 use crate::{App, db, public::fail};
 
 pub fn worker_routes(token: String) -> impl Endpoint {
     Route::new()
         .at("/channels", post(channels))
-        .at("/uploads", post(uploads))
         .at("/lease", post(lease))
         .at("/analyses/:id/heartbeat", post(heartbeat))
         .at("/analyses/:id/result", post(result))
@@ -52,14 +51,6 @@ fn same(a: &[u8], b: &[u8]) -> bool {
 async fn channels(app: Data<&App>) -> Result<Json<Vec<String>>> {
     let rows = db::channels(&app.db).await.map_err(fail)?;
     Ok(Json(rows.into_iter().map(|c| c.id).collect()))
-}
-
-#[handler]
-async fn uploads(app: Data<&App>, uploads: Json<Vec<Upload>>) -> Result<StatusCode> {
-    if !app.paused {
-        db::add_uploads(&app.db, &uploads).await.map_err(fail)?;
-    }
-    Ok(StatusCode::NO_CONTENT)
 }
 
 #[handler]

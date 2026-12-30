@@ -4,6 +4,7 @@ mod guard;
 mod private;
 mod public;
 mod rules;
+mod uploads;
 mod youtube;
 
 use std::time::Duration;
@@ -92,6 +93,8 @@ async fn main() -> Result<()> {
             tokio::time::sleep(LEADS_EVERY).await;
         }
     });
+
+    tokio::spawn(uploads::watch(app.clone()));
 
     let service = OpenApiService::new(public::Public(app.clone()), "Juicer Skipper", "1");
     let spec = service.spec_endpoint();

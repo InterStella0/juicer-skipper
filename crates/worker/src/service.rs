@@ -1,27 +1,17 @@
-//! Takes jobs from the API, and reports new uploads to it.
+//! Takes jobs from the API and sends the results back.
 
-use std::{
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        mpsc,
-    },
-    thread,
-    time::Duration,
-};
+use std::{sync::mpsc, thread, time::Duration};
 
 use anyhow::{Context, Result};
-use skipper_core::{Job, LeasedReport, Outcome, Upload};
+use skipper_core::{Job, LeasedReport, Outcome};
 
 use crate::{
-    fetch::{self, Channel},
+    fetch::Channel,
     pipeline::{self, Settings},
 };
 
 const IDLE: Duration = Duration::from_secs(10);
 const HEARTBEAT: Duration = Duration::from_secs(60);
-const FEED_CHECK: Duration = Duration::from_secs(15 * 60);
-/// How long to stop after every source refused, for the first, second and later times in a row.
-const COOLDOWN_HOURS: [u64; 3] = [24, 48, 7 * 24];
 
 struct Api {
     agent: ureq::Agent,
@@ -72,42 +62,23 @@ pub fn run(settings: &Settings) -> Result<()> {
     pipeline::check(settings)?;
     clear_scratch(settings)?;
     let api = Api::from_env()?;
-    let blocked = AtomicBool::new(false);
-    let mut refusals = 0;
-    thread::scope(|scope| {
-        scope.spawn(|| {
-            loop {
-                if !blocked.load(Ordering::Relaxed)
-                    && let Err(e) = report_uploads(&api)
-                {
-                    eprintln!("checking feeds: {e:#}");
+    loop {
+        match api.lease() {
+            Ok(Some((job, channels))) => {
+                if !work(settings, &api, &job, &channels) {
+                    let wait = settings.rest_left();
+                    let minutes = wait.as_secs().div_ceil(60);
+                    eprintln!("refused by every source: trying again in {minutes} minutes");
+                    thread::sleep(wait);
                 }
-                thread::sleep(FEED_CHECK);
             }
-        });
-        loop {
-            match api.lease() {
-                Ok(Some((job, channels))) if work(settings, &api, &job, &channels) => refusals = 0,
-                Ok(Some(_)) => {
-                    let hours = cooldown(refusals);
-                    refusals += 1;
-                    eprintln!("refused by every source: trying again in {hours} hours");
-                    blocked.store(true, Ordering::Relaxed);
-                    thread::sleep(Duration::from_secs(hours * 3600));
-                    blocked.store(false, Ordering::Relaxed);
-                }
-                Ok(None) => thread::sleep(IDLE),
-                Err(e) => {
-                    eprintln!("asking for work: {e:#}");
-                    thread::sleep(IDLE);
-                }
+            Ok(None) => thread::sleep(IDLE),
+            Err(e) => {
+                eprintln!("asking for work: {e:#}");
+                thread::sleep(IDLE);
             }
         }
-    })
-}
-
-fn cooldown(refusals: usize) -> u64 {
-    COOLDOWN_HOURS[refusals.min(COOLDOWN_HOURS.len() - 1)]
+    }
 }
 
 /// Returns false if every source refused the worker itself.
@@ -151,18 +122,6 @@ fn work(settings: &Settings, api: &Api, job: &Job, channels: &[Channel]) -> bool
     allowed
 }
 
-fn report_uploads(api: &Api) -> Result<()> {
-    let mut found: Vec<Upload> = Vec::new();
-    for channel in api.channels()? {
-        match fetch::uploads(&channel.id) {
-            Ok(uploads) => found.extend(uploads),
-            Err(e) => eprintln!("feed {}: {e:#}", channel.id),
-        }
-    }
-    api.post("uploads", &found)?;
-    Ok(())
-}
-
 /// Removes media left behind if the previous run was killed.
 fn clear_scratch(settings: &Settings) -> Result<()> {
     for entry in std::fs::read_dir(&settings.scratch).context("opening the scratch directory")? {
@@ -172,14 +131,4 @@ fn clear_scratch(settings: &Settings) -> Result<()> {
         }
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn waits_longer_after_each_refusal() {
-        assert_eq!([0, 1, 2, 9].map(cooldown), [24, 48, 168, 168]);
-    }
 }

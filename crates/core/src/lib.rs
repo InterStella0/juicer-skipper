@@ -89,15 +89,6 @@ pub struct LeasedReport {
     pub report: Report,
 }
 
-/// A new upload seen in a channel's feed.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Upload {
-    pub video_id: String,
-    pub channel_id: String,
-    pub title: String,
-}
-
 pub fn is_reaction(title: &str) -> bool {
     title.split(|c: char| !c.is_alphanumeric()).any(|word| {
         ["react", "reacts", "reacting", "reaction", "reactions"]
