@@ -1,8 +1,10 @@
 mod cache;
 mod db;
+mod guard;
 mod private;
 mod public;
 mod rules;
+mod youtube;
 
 use std::time::Duration;
 
@@ -22,6 +24,8 @@ pub struct App {
     pub cache: cache::Cache,
     /// Stops all new analysis while existing skips keep working.
     pub paused: bool,
+    /// Without it, only the worker checks videos.
+    pub youtube: Option<youtube::Youtube>,
 }
 
 fn env(name: &str) -> Result<String> {
@@ -65,10 +69,18 @@ async fn main() -> Result<()> {
         .connect(&env("DATABASE_URL")?)
         .await?;
     sqlx::migrate!("../../migrations").run(&db).await?;
+    let youtube = env("YOUTUBE_API_KEY").ok().filter(|key| !key.is_empty());
+    if youtube.is_none() {
+        tracing::warn!("YOUTUBE_API_KEY is not set: videos are queued without checking them");
+    }
     let app = App {
         db,
         cache: cache::Cache::connect(&env("REDIS_URL")?).await?,
         paused: std::env::var("ANALYSIS_PAUSED").is_ok_and(|v| v == "true"),
+        youtube: youtube.map(|key| youtube::Youtube {
+            key,
+            url: env("YOUTUBE_API_URL").unwrap_or_else(|_| youtube::Youtube::URL.to_owned()),
+        }),
     };
 
     let background = app.clone();

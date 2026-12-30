@@ -11,6 +11,8 @@ export interface Settings {
   minSeconds: number;
   /** null until the viewer has answered; nothing is shared until this is true. */
   shareSkips: boolean | null;
+  /** Look for pauses in the picture while watching, and share their times. */
+  findPauses: boolean;
 }
 
 export const defaults: Settings = {
@@ -18,6 +20,7 @@ export const defaults: Settings = {
   skipTalkOver: false,
   minSeconds: 2,
   shareSkips: null,
+  findPauses: false,
 };
 
 /** Version 1 had an on/off switch. New installs also pass through here, already with a mode. */
@@ -28,8 +31,8 @@ export const fromSwitch = ({ enabled, ...rest }: any): Settings => ({
 
 export const settings = storage.defineItem<Settings>('local:settings', {
   fallback: defaults,
-  version: 2,
-  migrations: { 2: fromSwitch },
+  version: 3,
+  migrations: { 2: fromSwitch, 3: (old: Settings): Settings => ({ ...old, findPauses: false }) },
 });
 
 interface Client {
@@ -55,8 +58,8 @@ export const forgetClient = () => client.setValue(null);
  * Firefox asks for its own permission before optional data may be sent. Call this
  * directly from a click, before waiting for anything else.
  */
-export async function browserAllowsSharing(): Promise<boolean> {
+export async function browserAllows(data: 'websiteActivity' | 'websiteContent'): Promise<boolean> {
   if (!import.meta.env.FIREFOX) return true;
-  const permission = { data_collection: ['websiteActivity'] };
+  const permission = { data_collection: [data] };
   return browser.permissions.request(permission as Browser.permissions.Permissions);
 }

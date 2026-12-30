@@ -8,27 +8,28 @@ import Page from '../layouts/Page.astro';
 >
   <article class="article">
     <h1>Privacy</h1>
-    <p>Last updated 28 December 2026.</p>
+    <p>Last updated 30 December 2026.</p>
     <h2>Always sent</h2>
     <p>The ID of each video you open on xQc’s channels, to get its skips. Videos on other channels are never sent.</p>
     <h2>Sent only if you agree</h2>
-    <p>On xQc’s channels only, to improve the skips:</p>
+    <p>These are two separate choices, both off until you say yes, and only for xQc’s channels:</p>
     <ul>
-      <li>what you skip, undo and watch</li>
-      <li>a random ID that changes weekly</li>
+      <li><b>Share my skips:</b> what you skip, undo and watch.</li>
+      <li><b>Find pauses as I watch:</b> when a video has no full analysis yet, the extension checks on your device when its picture is frozen. It sends when each pause starts and ends, and the video’s length. The picture never leaves your device, and sound isn’t used.</li>
     </ul>
-    <p>Turn this off any time in the extension’s menu. That also deletes your random ID.</p>
+    <p>Both use the same random ID, which changes weekly. Turn them off any time in the extension’s menu. Turning off both deletes your random ID.</p>
     <h2>Never collected</h2>
     <p>Your name, accounts, search history or other browsing. Nothing is recorded from your device.</p>
     <h2>How long it’s kept</h2>
     <ul>
-      <li>Shared skips: 90 days. Totals without an ID may stay longer.</li>
-      <li>Your IP address: up to an hour, to limit requests. It isn’t stored with your skips.</li>
+      <li>Shared skips and pauses: 90 days. Results made from them, without an ID, may stay longer.</li>
+      <li>Your IP address: up to an hour, to limit requests. It isn’t stored with what you share.</li>
     </ul>
     <p>We don’t sell or share any of it, or use it for ads.</p>
     <h2>Videos and voices</h2>
+    <p>When somebody opens a video that our server doesn’t know, it looks the video up through YouTube’s API (<a href="https://policies.google.com/privacy">Google’s privacy policy</a>) and may get it through download sites. They receive the video’s ID, and nothing about who opened it.</p>
     <p>Our server downloads each video, analyses it and deletes it. It keeps only the times and scores. It also holds a numerical description of xQc’s voice, used only to recognise him in these videos and never published.</p>
     <h2>Deletion</h2>
-    <p>See <a href="/support/">support and removals</a>. We can’t look up shared skips by person, because nothing in them identifies you.</p>
+    <p>See <a href="/support/">support and removals</a>. We can’t look up what you shared by person, because nothing in them identifies you.</p>
   </article>
 </Page>

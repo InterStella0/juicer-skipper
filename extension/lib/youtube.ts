@@ -25,3 +25,9 @@ export function channelOf(videoId: string): string | null {
   const match = href && /^\/(?:channel\/(UC[\w-]{22})|(@[^/?]+))/.exec(href);
   return match ? (match[1] ?? decodeURIComponent(match[2]!).toLowerCase()) : null;
 }
+
+/** Whether the title on the page says this is a reaction, by the worker's rule. */
+export function isReaction(): boolean {
+  const title = document.querySelector('ytd-watch-metadata h1')?.textContent ?? '';
+  return /(?<![\p{L}\p{N}])react(s|ing|ions?)?(?![\p{L}\p{N}])/iu.test(title);
+}

@@ -1,19 +1,80 @@
-//! Everything that contacts YouTube. Swap this module to change the media source.
+//! Gets a video from one of the sources. YouTube itself is asked here, the others in `sites`.
 
 use std::{
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::{Command, Output},
 };
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
 use skipper_core::{Upload, VideoInfo, is_video_id};
+
+use crate::{
+    captions::{self, Word},
+    sites::{self, Site},
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Source {
+    Youtube,
+    Site(Site),
+}
+
+impl Source {
+    /// YouTube comes last, because it refuses servers for days.
+    pub const DEFAULT: &str = "ytsave,turboscribe,savefrom,youtube";
+
+    /// Reads a list such as "youtube,ytsave". They are tried in that order.
+    pub fn list(names: &str) -> Result<Vec<Self>> {
+        names
+            .split(',')
+            .map(|name| match name.trim() {
+                "youtube" => Ok(Source::Youtube),
+                "savefrom" => Ok(Source::Site(Site::Savefrom)),
+                "turboscribe" => Ok(Source::Site(Site::Turboscribe)),
+                "ytsave" => Ok(Source::Site(Site::Ytsave)),
+                other => bail!(
+                    "unknown media source {other:?}: use youtube, ytsave, turboscribe or savefrom"
+                ),
+            })
+            .collect()
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Source::Youtube => "youtube",
+            Source::Site(site) => site.name(),
+        }
+    }
+
+    pub fn info(self, id: &str, dir: &Path, channels: &[Channel]) -> Result<Info> {
+        match self {
+            Source::Youtube => info(id, dir),
+            Source::Site(site) => sites::info(site, id, dir, channels),
+        }
+    }
+
+    pub fn media(self, dir: &Path) -> Result<Media> {
+        match self {
+            Source::Youtube => media(dir),
+            Source::Site(site) => sites::media(site, dir),
+        }
+    }
+}
+
+/// A channel whose videos may be analysed.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Channel {
+    pub id: String,
+    /// Starts with "@".
+    pub handle: String,
+}
 
 pub struct Media {
     pub audio: PathBuf,
     pub video: PathBuf,
-    /// Missing when the video has no automatic captions.
-    pub captions: Option<PathBuf>,
+    /// Empty when there are no automatic captions.
+    pub words: Vec<Word>,
 }
 
 pub struct Info {
@@ -21,11 +82,11 @@ pub struct Info {
     pub live: bool,
 }
 
-/// `timeout` bounds a stalled download; the id follows `--` so it is never an option.
-fn yt_dlp(id: &str, seconds: u32) -> Result<Command> {
-    if !is_video_id(id) {
-        bail!("not a YouTube video id");
-    }
+/// Written by `info` and read by `media`.
+const INFO: &str = "info.json";
+
+/// `timeout` bounds a stalled download.
+fn yt_dlp(seconds: u32) -> Command {
     let mut command = Command::new("timeout");
     command.arg(seconds.to_string()).args([
         "yt-dlp",
@@ -35,10 +96,16 @@ fn yt_dlp(id: &str, seconds: u32) -> Result<Command> {
         "--no-progress",
         "--no-playlist",
     ]);
-    Ok(command)
+    command
 }
 
-pub fn info(id: &str) -> Result<Info> {
+pub fn video(id: &str) -> Result<&str> {
+    ensure!(is_video_id(id), "not a YouTube video id");
+    Ok(id)
+}
+
+/// Saves everything yt-dlp learns about the video in `dir`, for `media` to use.
+fn info(id: &str, dir: &Path) -> Result<Info> {
     #[derive(Deserialize)]
     struct Raw {
         title: String,
@@ -46,15 +113,12 @@ pub fn info(id: &str) -> Result<Info> {
         duration: Option<f64>,
         live_status: Option<String>,
     }
-    let output = yt_dlp(id, 120)?
-        .args(["--skip-download", "--print"])
-        .arg("%(.{title,channel_id,duration,live_status})j")
-        .args(["--", id])
+    let output = yt_dlp(120)
+        .args(["--skip-download", "--dump-single-json", "--", video(id)?])
         .output()
         .context("running yt-dlp")?;
-    if !output.status.success() {
-        bail!("yt-dlp: {}", last_line(&output.stderr));
-    }
+    check("details", &output)?;
+    std::fs::write(dir.join(INFO), &output.stdout).context("saving video details")?;
     let raw: Raw = serde_json::from_slice(&output.stdout).context("reading video details")?;
     Ok(Info {
         video: VideoInfo {
@@ -69,68 +133,92 @@ pub fn info(id: &str) -> Result<Info> {
     })
 }
 
-/// Downloads audio, low-resolution video and captions at the same time.
-pub fn media(id: &str, dir: &Path) -> Result<Media> {
-    let start = |args: &[&str]| -> Result<_> {
-        yt_dlp(id, 1200)?
-            .args(args)
-            .args(["--", id])
-            .current_dir(dir)
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .spawn()
-            .context("running yt-dlp")
+/// Downloads audio, low-resolution video and captions one after another, without
+/// asking YouTube about the video again.
+fn media(dir: &Path) -> Result<Media> {
+    let output = yt_dlp(1200)
+        .args(["--load-info-json", INFO])
+        .args([
+            "-f",
+            "ba[ext=m4a]/ba,bv[height<=360][vcodec^=avc1]/bv[height<=360]",
+        ])
+        // Audio is "none.media". Only the codec will do: tracks inherit other details.
+        .args(["-o", "%(vcodec)s.media"])
+        .args(["--write-auto-subs", "--sub-langs", "en-orig"])
+        .args(["--sub-format", "json3", "-o", "subtitle:captions.%(ext)s"])
+        // Otherwise missing captions make yt-dlp ask YouTube about the video again.
+        .args(["--sleep-requests", "1", "--ignore-errors"])
+        .current_dir(dir)
+        .output()
+        .context("running yt-dlp")?;
+    let (audio, video): (Vec<_>, Vec<_>) = std::fs::read_dir(dir)?
+        .collect::<std::io::Result<Vec<_>>>()?
+        .into_iter()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|e| e == "media"))
+        .partition(|path| path.file_stem().is_some_and(|name| name == "none"));
+    // Captions are optional, so failing to get only those is not an error.
+    let (Some(audio), Some(video)) = (audio.first(), video.first()) else {
+        check("download", &output)?;
+        bail!("download: yt-dlp left no audio or no video");
     };
-    let audio = start(&[
-        "-f",
-        "ba[ext=m4a]/ba",
-        "-o",
-        "audio.%(ext)s",
-        "-x",
-        "--audio-format",
-        "wav",
-        "--postprocessor-args",
-        "ExtractAudio:-ac 1 -ar 16000",
-    ])?;
-    let video = start(&[
-        "-f",
-        "bv[height<=360][vcodec^=avc1]/bv[height<=360]",
-        "-o",
-        "video.%(ext)s",
-        "--remux-video",
-        "mp4",
-    ])?;
-    let captions = start(&[
-        "--skip-download",
-        "--write-auto-subs",
-        "--sub-langs",
-        "en-orig",
-        "--sub-format",
-        "json3",
-        "-o",
-        "captions.%(ext)s",
-    ])?;
-    // Wait for all three before failing, so none outlives the scratch directory.
-    let (audio, video, captions) = (
-        audio.wait_with_output(),
-        video.wait_with_output(),
-        captions.wait_with_output(),
-    );
-    for (name, result) in [("audio", audio?), ("video", video?)] {
-        if !result.status.success() {
-            bail!("{name} download: {}", last_line(&result.stderr));
-        }
-    }
-    let captions = captions?;
-    if !captions.status.success() {
-        eprintln!("{id}: no captions: {}", last_line(&captions.stderr));
-    }
-    let file = dir.join("captions.en-orig.json3");
+    let captions = dir.join("captions.en-orig.json3");
+    let words = if captions.exists() {
+        captions::parse(&std::fs::read_to_string(captions)?)?
+    } else {
+        eprintln!("no captions: {}", last_line(&output.stderr));
+        Vec::new()
+    };
     Ok(Media {
-        audio: dir.join("audio.wav"),
-        video: dir.join("video.mp4"),
-        captions: file.exists().then_some(file),
+        audio: to_wav(audio)?,
+        video: video.clone(),
+        words,
     })
+}
+
+pub fn to_wav(audio: &Path) -> Result<PathBuf> {
+    let wav = audio.with_extension("wav");
+    let output = Command::new("ffmpeg")
+        .args(["-v", "error", "-i"])
+        .arg(audio)
+        .args(["-ac", "1", "-ar", "16000"])
+        .arg(&wav)
+        .output()
+        .context("starting ffmpeg")?;
+    ensure!(
+        output.status.success(),
+        "converting audio: {}",
+        last_line(&output.stderr)
+    );
+    Ok(wav)
+}
+
+/// The named source refused this computer, not one video. Asking again soon makes it worse.
+#[derive(Debug)]
+pub struct Blocked(pub &'static str);
+
+impl std::fmt::Display for Blocked {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "{} refuses this computer", self.0)
+    }
+}
+impl std::error::Error for Blocked {}
+
+fn check(what: &str, output: &Output) -> Result<()> {
+    if output.status.success() {
+        return Ok(());
+    }
+    let error = last_line(&output.stderr);
+    if is_block(&String::from_utf8_lossy(&output.stderr)) {
+        return Err(anyhow::Error::new(Blocked("YouTube")).context(format!("{what}: {error}")));
+    }
+    bail!("{what}: {error}")
+}
+
+fn is_block(stderr: &str) -> bool {
+    ["not a bot", "HTTP Error 429", "rate-limited by YouTube"]
+        .iter()
+        .any(|sign| stderr.contains(sign))
 }
 
 /// Recent uploads from the channel's public feed.
@@ -165,7 +253,7 @@ fn parse_feed(xml: &str, channel_id: &str) -> Result<Vec<Upload>> {
         .collect())
 }
 
-fn last_line(stderr: &[u8]) -> String {
+pub fn last_line(stderr: &[u8]) -> String {
     let text = String::from_utf8_lossy(stderr);
     text.lines()
         .rfind(|l| !l.trim().is_empty())
@@ -191,7 +279,36 @@ mod tests {
     }
 
     #[test]
+    fn reads_the_list_of_sources() {
+        assert_eq!(
+            Source::list("ytsave, turboscribe,youtube").unwrap(),
+            [
+                Source::Site(Site::Ytsave),
+                Source::Site(Site::Turboscribe),
+                Source::Youtube
+            ]
+        );
+        assert_eq!(
+            Source::list(Source::DEFAULT).unwrap().last(),
+            Some(&Source::Youtube)
+        );
+        assert!(Source::list("").is_err());
+        assert!(Source::list("youtube,other").is_err());
+    }
+
+    #[test]
     fn refuses_anything_but_a_video_id() {
-        assert!(yt_dlp("--exec=true", 1).is_err());
+        assert!(video("--exec=true").is_err());
+    }
+
+    #[test]
+    fn tells_a_block_from_a_broken_video() {
+        assert!(is_block(
+            "ERROR: [youtube] xeEUPV25hcI: Sign in to confirm you’re not a bot. Use --cookies"
+        ));
+        assert!(!is_block("ERROR: [youtube] xeEUPV25hcI: Video unavailable"));
+        assert!(!is_block(
+            "ERROR: unable to download video data: HTTP Error 403: Forbidden"
+        ));
     }
 }

@@ -1,10 +1,12 @@
 """Exercises a running stack over HTTP, playing the part of the worker.
 
 Usage: python3 tests/api.py [base-url]   (reads the tokens from .env; needs the worker stopped)
+The stack must have been started with tests/compose.yaml, which stands in for YouTube's API.
 """
 
 import http.client
 import json
+import os
 import pathlib
 import re
 import subprocess
@@ -17,6 +19,7 @@ import uuid
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8090"
 ROOT = pathlib.Path(__file__).parent.parent
 ENV = dict(l.split("=", 1) for l in (ROOT / ".env").read_text().split() if "=" in l)
+os.environ["COMPOSE_FILE"] = "compose.yaml:tests/compose.yaml"
 VIDEO = "test_" + uuid.uuid4().hex[:6]
 
 
@@ -88,7 +91,7 @@ try:
     check("compressed", fetch("/", Accept_Encoding="gzip")[1].get("content-encoding"), "gzip")
     check("too large", fetch("/v1/events", b"x" * 3_000_000)[0], 413)
     fetch(f"/v1/videos/{VIDEO}/request", b"", X_Forwarded_For="203.0.113.5", X_Real_IP="6.6.6.6")
-    check("only the proxy says who is calling", redis("--scan", "--pattern", "limit:*"), "limit:request:203.0.113.5")
+    check("only the proxy says who is calling", redis("--scan", "--pattern", "limit:request:*"), "limit:request:203.0.113.5")
     sql(f"DELETE FROM videos WHERE id = '{VIDEO}'")
     redis("FLUSHALL")
 
@@ -109,12 +112,41 @@ try:
     check("a viewer moves it up", sql(f"SELECT priority FROM analyses WHERE video_id = '{VIDEO}'"), "10")
     check("queued", segments()["status"], "queued")
 
+    # Anyone can call the API without the extension, so it checks videos itself.
+    def lookups():
+        return redis("GET", "limit:lookup:all")
+
+    pause = {"clientId": str(uuid.uuid4()), "durationMs": 600000, "pauses": [{"startMs": 1000, "endMs": 9000}]}
+    redis("DEL", "limit:lookup:all")
+    for name, video, status in [("not a reaction", "test_gaming", "not_reaction"),
+                                ("another channel", "test_others", "unknown"), ("no such video", "test_absent", "unknown")]:
+        check(f"{name}: refused", call("POST", f"/v1/videos/{video}/request")[0], 404)
+        check(f"{name}: status", call("GET", f"/v1/videos/{video}/segments")[1]["status"], status)
+        call("POST", f"/v1/videos/{video}/request")
+        call("POST", f"/v1/videos/{video}/pauses", pause)
+    check("each is looked up once", lookups(), "3")
+    check("and none is queued", sql("SELECT count(*) FROM analyses WHERE status = 'queued' AND video_id LIKE 'test\\_%'"), "1")
+    check("only xQc's are kept", sql("SELECT count(*) FROM videos WHERE id IN ('test_others', 'test_absent')"), "0")
+    check("no pauses for them either", sql("SELECT count(*) FROM found_pauses WHERE video_id LIKE 'test\\_%'"), "0")
+    check("nothing is queued unchecked", call("POST", "/v1/videos/test_broken/request")[0], 503)
+    redis("SET", "limit:lookup:all", "9000")
+    check("daily limit", call("POST", "/v1/videos/test_unseen/request")[0], 503)
+    redis("DEL", "limit:lookup:all")
+
     job = lease()
     check("lease", job["videoId"], VIDEO)
     check("not leased twice", (lease() or {}).get("videoId") == VIDEO, False)
     path = f"/internal/analyses/{job['analysisId']}"
     check("heartbeat", call("POST", f"{path}/heartbeat", job["leaseToken"], WORKER)[0], 204)
     check("heartbeat with a wrong lease", call("POST", f"{path}/heartbeat", "other", WORKER)[0], 409)
+
+    # YouTube refuses the worker: the video waits without losing one of its attempts.
+    blocked = {"detectorVersion": 1, "video": None, "outcome": {"status": "blocked"}}
+    call("POST", f"{path}/result", {"leaseToken": job["leaseToken"], "report": blocked}, WORKER)
+    check("a refused worker gives the job back", sql(
+        f"SELECT status, attempts, available_at > now() FROM analyses WHERE id = {job['analysisId']}"), "queued|0|t")
+    sql(f"UPDATE analyses SET available_at = now() WHERE id = {job['analysisId']}")
+    job = lease()
 
     # The worker disappears: the lease runs out and the job can be taken again.
     sql(f"UPDATE analyses SET lease_until = now() - interval '1 second' WHERE id = {job['analysisId']}")
@@ -138,7 +170,7 @@ try:
     ready = segments()
     check("ready", (ready["status"], ready["durationMs"]), ("ready", 600000))
     check("actions", [s["action"] for s in ready["segments"]], ["skip", "button", "marker"])
-    check("cached", redis("EXISTS", f"segments:1:{VIDEO}"), "1")
+    check("cached for an hour", int(redis("TTL", f"segments:1:{VIDEO}")) > 3500, True)
     redis("FLUSHALL")
     check("survives losing the cache", segments(), ready)
 
@@ -171,8 +203,45 @@ try:
     check("reject", call("POST", f"/admin/segments/{first}/review", "rejected", ADMIN)[0], 204)
     check("rejected is hidden at once", first in [s["id"] for s in segments()["segments"]], False)
 
+    # Browsers fill in while the worker has not analysed a video.
+    sql(f"DELETE FROM videos WHERE id = '{VIDEO}'")
+    redis("FLUSHALL")
+
+    def find(client, *pauses, length=600000):
+        body = {"clientId": str(client), "durationMs": length,
+                "pauses": [{"startMs": a, "endMs": b} for a, b in pauses]}
+        return call("POST", f"/v1/videos/{VIDEO}/pauses", body)[0]
+
+    check("one browser is not enough", (find(people[0], (60000, 90000)), find(people[0], (60000, 90000))), (202, 202))
+    check("nothing is published yet", segments()["status"], "unknown")
+    check("another edit of the video does not count", find(people[1], (60000, 90000), length=700000), 202)
+    check("still nothing", segments()["status"], "unknown")
+    check("a second browser agrees", find(people[1], (60500, 89750), (300000, 310000)), 202)
+    guess = segments()
+    check("offered as a button", [(s["startMs"], s["endMs"], s["action"]) for s in guess["segments"]],
+          [(60500, 89750, "button")])
+    check("marked as partial", (guess["status"], guess["partial"], guess["durationMs"]), ("ready", True, 600000))
+    check("a third browser adds one", find(people[2], (60250, 90000), (300250, 310000)), 202)
+    more = segments()["segments"]
+    check("and keeps the first", (len(more), more[0]["id"]), (2, guess["segments"][0]["id"]))
+    check("backwards pause", find(people[0], (9000, 3000)), 400)
+    check("pause after the end", find(people[0], (590000, 610000)), 400)
+
+    check("the worker is still asked", call("POST", f"/v1/videos/{VIDEO}/request")[0], 202)
+    job = lease()
+    check("and gets the job", job["videoId"], VIDEO)
+    call("POST", f"/internal/analyses/{job['analysisId']}/result", {"leaseToken": job["leaseToken"], "report": report}, WORKER)
+    full = segments()
+    check("its analysis replaces the guesses", (full["partial"], len(full["segments"])), (False, 3))
+    find(people[0], (500000, 520000)), find(people[1], (500000, 520000))
+    check("which browsers no longer change", segments(), full)
+    redis("FLUSHALL")
+
     codes = [call("POST", f"/v1/videos/{VIDEO}/request")[0] for _ in range(31)]
     check("rate limit", (codes[0], codes[-1]), (202, 429))
+    redis("FLUSHALL")
+    codes = [call("POST", f"/v1/videos/test_{n:06}/pauses", pause)[0] for n in range(31)]
+    check("rate limit for new videos", (codes[0], codes[-1]), (202, 429))
 finally:
     redis("FLUSHALL")
     sql("DELETE FROM videos WHERE id LIKE 'test\\_%'")

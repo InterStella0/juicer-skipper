@@ -5,13 +5,21 @@ use skipper_core::{Job, Outcome, Report, Segment, Upload, is_reaction};
 use sqlx::{FromRow, PgPool, types::Json};
 use uuid::Uuid;
 
-use crate::rules::{Lead, Span};
+use crate::{
+    rules::{self, Lead, Span},
+    youtube::Details,
+};
 
 const MAX_ATTEMPTS: i32 = 3;
 /// Open jobs allowed before new requests are refused.
 const MAX_QUEUE: i64 = 500;
 /// Events kept per person per video.
 const MAX_EVENTS: i64 = 500;
+/// Pauses kept per person per video.
+const MAX_FOUND: i64 = 200;
+/// Enough to offer a button but not to skip: a browser sees that the picture is
+/// frozen, not who is talking.
+const FOUND_CONFIDENCE: f64 = 0.6;
 
 #[derive(FromRow)]
 pub struct Channel {
@@ -33,12 +41,14 @@ pub struct VideoStatus {
     pub status: String,
     pub duration_ms: Option<i32>,
     pub analysis_id: i64,
+    /// Found by viewers' browsers, so parts of the video may be missing.
+    pub partial: bool,
 }
 
 /// The published analysis if there is one, otherwise the most recent attempt.
 pub async fn video_status(db: &PgPool, video: &str) -> Result<Option<VideoStatus>> {
     Ok(sqlx::query_as(
-        "SELECT a.status, v.duration_ms, a.id AS analysis_id
+        "SELECT a.status, v.duration_ms, a.id AS analysis_id, a.source = 'viewers' AS partial
          FROM videos v JOIN analyses a ON a.video_id = v.id
          WHERE v.id = $1
          ORDER BY (a.id = v.active_analysis_id) IS TRUE DESC, a.id DESC LIMIT 1",
@@ -79,7 +89,46 @@ pub async fn segments(db: &PgPool, analysis: i64) -> Result<Vec<SegmentRow>> {
     .await?)
 }
 
-/// Queues a video unless it is already analysed or failed in the last day. One that
+/// Whether the title and channel were checked already, or the worker is about to.
+pub async fn is_known(db: &PgPool, video: &str) -> Result<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM videos v WHERE v.id = $1 AND (v.title IS NOT NULL
+             OR EXISTS (SELECT FROM analyses a
+                 WHERE a.video_id = v.id AND a.status IN ('queued', 'running'))))",
+    )
+    .bind(video)
+    .fetch_one(db)
+    .await?)
+}
+
+/// Saves what YouTube says about a video. One that is not a reaction is settled with that.
+pub async fn remember(db: &PgPool, video: &str, details: &Details, reaction: bool) -> Result<()> {
+    let mut tx = db.begin().await?;
+    sqlx::query(
+        "INSERT INTO videos (id, title, channel_id) VALUES ($1, $2, $3)
+         ON CONFLICT (id) DO UPDATE SET title = $2, channel_id = $3",
+    )
+    .bind(video)
+    .bind(&details.title)
+    .bind(&details.channel_id)
+    .execute(&mut *tx)
+    .await?;
+    if !reaction {
+        sqlx::query(
+            "WITH a AS (
+                 INSERT INTO analyses (video_id, status, finished_at)
+                 VALUES ($1, 'not_reaction', now()) RETURNING id)
+             UPDATE videos SET active_analysis_id = a.id FROM a WHERE videos.id = $1",
+        )
+        .bind(video)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Queues a video unless the worker already analysed it or failed in the last day. One that
 /// is already queued moves up if this request matters more.
 /// Returns false when the queue is full.
 pub async fn request(db: &PgPool, video: &str, priority: i32) -> Result<bool> {
@@ -98,7 +147,9 @@ pub async fn request(db: &PgPool, video: &str, priority: i32) -> Result<bool> {
     sqlx::query(
         "INSERT INTO analyses (video_id, priority)
          SELECT v.id, $2 FROM videos v
-         WHERE v.id = $1 AND v.active_analysis_id IS NULL AND NOT EXISTS (
+         WHERE v.id = $1 AND NOT EXISTS (
+             SELECT FROM analyses a WHERE a.id = v.active_analysis_id AND a.source = 'worker')
+         AND NOT EXISTS (
              SELECT FROM analyses a WHERE a.video_id = v.id
                  AND a.status = 'failed' AND a.finished_at > now() - interval '1 day')
          ON CONFLICT (video_id) WHERE status IN ('queued', 'running')
@@ -206,6 +257,7 @@ pub async fn finish(
         Outcome::Done { segments } => ("done", None, segments),
         Outcome::NotReaction => ("not_reaction", None, &[]),
         Outcome::NotEligible => ("not_eligible", None, &[]),
+        Outcome::Blocked => ("queued", Some("YouTube refused the worker"), &[]),
         Outcome::Failed { error } if attempts < MAX_ATTEMPTS => ("queued", Some(error), &[]),
         Outcome::Failed { error } => ("failed", Some(error), &[]),
     };
@@ -235,7 +287,14 @@ pub async fn finish(
     .bind(report.detector_version)
     .execute(&mut *tx)
     .await?;
-    if !matches!(report.outcome, Outcome::Failed { .. }) {
+    if report.outcome == Outcome::Blocked {
+        // Not the video's fault, so it keeps its attempts.
+        sqlx::query("UPDATE analyses SET attempts = attempts - 1 WHERE id = $1")
+            .bind(analysis)
+            .execute(&mut *tx)
+            .await?;
+    }
+    if !matches!(report.outcome, Outcome::Failed { .. } | Outcome::Blocked) {
         sqlx::query("UPDATE videos SET active_analysis_id = $2 WHERE id = $1")
             .bind(&video)
             .bind(analysis)
@@ -299,6 +358,117 @@ pub async fn add_events(db: &PgPool, video: &str, client: Uuid, events: &[Event]
     }
     tx.commit().await?;
     Ok(true)
+}
+
+/// Stores pauses one browser found, and publishes those another browser found too.
+/// Does nothing once the worker has analysed the video. Returns whether any were published.
+pub async fn add_found(
+    db: &PgPool,
+    video: &str,
+    client: Uuid,
+    duration_ms: i32,
+    pauses: &[(i32, i32)],
+) -> Result<bool> {
+    let mut tx = db.begin().await?;
+    sqlx::query("INSERT INTO videos (id) VALUES ($1) ON CONFLICT DO NOTHING")
+        .bind(video)
+        .execute(&mut *tx)
+        .await?;
+    // Locked, so two reports at once cannot publish the same pause twice.
+    sqlx::query("SELECT FROM videos WHERE id = $1 FOR UPDATE")
+        .bind(video)
+        .execute(&mut *tx)
+        .await?;
+    let active: Option<(i64, String)> = sqlx::query_as(
+        "SELECT a.id, a.source FROM videos v JOIN analyses a ON a.id = v.active_analysis_id
+         WHERE v.id = $1",
+    )
+    .bind(video)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if active
+        .as_ref()
+        .is_some_and(|(_, source)| source == "worker")
+    {
+        return Ok(false);
+    }
+    let stored: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM found_pauses WHERE video_id = $1 AND client_id = $2",
+    )
+    .bind(video)
+    .bind(client)
+    .fetch_one(&mut *tx)
+    .await?;
+    for (start, end) in pauses.iter().take((MAX_FOUND - stored).max(0) as usize) {
+        sqlx::query(
+            "INSERT INTO found_pauses (video_id, client_id, duration_ms, start_ms, end_ms)
+             VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(video)
+        .bind(client)
+        .bind(duration_ms)
+        .bind(start)
+        .bind(end)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    let found: Vec<(Uuid, i32, i32)> = sqlx::query_as(
+        "SELECT client_id, start_ms, end_ms FROM found_pauses
+         WHERE video_id = $1 AND abs(duration_ms - $2) <= $3 ORDER BY start_ms, id",
+    )
+    .bind(video)
+    .bind(duration_ms)
+    .bind(rules::SAME_MS)
+    .fetch_all(&mut *tx)
+    .await?;
+    let found: Vec<_> = found
+        .into_iter()
+        .map(|(client, from_ms, to_ms)| Span {
+            client,
+            from_ms,
+            to_ms,
+        })
+        .collect();
+    let active = active.map(|(id, _)| id);
+    let taken: Vec<(i32, i32)> =
+        sqlx::query_as("SELECT start_ms, end_ms FROM segments WHERE analysis_id = $1")
+            .bind(active)
+            .fetch_all(&mut *tx)
+            .await?;
+    let agreed = rules::agreed(&found, &taken);
+    if !agreed.is_empty() {
+        let analysis = match active {
+            Some(id) => id,
+            None => {
+                sqlx::query_scalar(
+                    "WITH a AS (
+                         INSERT INTO analyses (video_id, status, source, finished_at)
+                         VALUES ($1, 'done', 'viewers', now()) RETURNING id)
+                     UPDATE videos SET active_analysis_id = a.id, duration_ms = $2 FROM a
+                     WHERE videos.id = $1 RETURNING a.id",
+                )
+                .bind(video)
+                .bind(duration_ms)
+                .fetch_one(&mut *tx)
+                .await?
+            }
+        };
+        for (start, end) in &agreed {
+            sqlx::query(
+                "INSERT INTO segments (analysis_id, start_ms, end_ms, kind, confidence, signals)
+                 VALUES ($1, $2, $3, 'paused_talk', $4, '{\"picture\": 1}')",
+            )
+            .bind(analysis)
+            .bind(start)
+            .bind(end)
+            .bind(FOUND_CONFIDENCE)
+            .execute(&mut *tx)
+            .await?;
+        }
+    }
+    tx.commit().await?;
+    Ok(!agreed.is_empty())
 }
 
 /// Videos whose events changed recently, so their leads need recalculating.
@@ -386,7 +556,7 @@ pub async fn review(db: &PgPool, segment: i64, review: &str) -> Result<Option<St
     .await?)
 }
 
-/// Gives up on jobs whose worker vanished too often, and deletes old events.
+/// Gives up on jobs whose worker vanished too often, and deletes what viewers sent long ago.
 pub async fn tidy(db: &PgPool) -> Result<()> {
     sqlx::query(
         "UPDATE analyses SET status = 'failed', error = 'worker stopped responding',
@@ -396,8 +566,9 @@ pub async fn tidy(db: &PgPool) -> Result<()> {
     .bind(MAX_ATTEMPTS)
     .execute(db)
     .await?;
-    sqlx::query("DELETE FROM viewer_events WHERE created_at < now() - interval '90 days'")
-        .execute(db)
-        .await?;
+    for table in ["viewer_events", "found_pauses"] {
+        let old = format!("DELETE FROM {table} WHERE created_at < now() - interval '90 days'");
+        sqlx::query(sqlx::AssertSqlSafe(old)).execute(db).await?;
+    }
     Ok(())
 }

@@ -9,6 +9,7 @@ A browser extension that skips the parts of xQc reaction videos where the video 
 1. **The server analyses each video once.** It only looks at videos on xQc's channels with "React" in the title.
 2. **The extension gets the times.** It jumps over sure pauses, offers a Skip button for likely ones (or for all, if you set it to ask), and leaves him talking over a playing video alone unless you ask.
 3. **Viewers can improve it.** If they agree to share, their skips and undos adjust the results.
+4. **Viewers' browsers fill in.** While a video has no full analysis, the extensions of people who agree look for a frozen picture as they watch. Only the times are sent. When two browsers find the same pause, it becomes a Skip button.
 
 A pause has to pass two tests, four times a second:
 
@@ -17,12 +18,17 @@ A pause has to pass two tests, four times a second:
 | Is the video paused? | The source picture is frozen, or drifts at one steady rate because an editor added a slow zoom |
 | Is xQc talking? | The sound matches his voiceprint |
 
+Browsers only do the first test, with a minimum of 6 seconds ([`detect.ts`](extension/lib/detect.ts)). On five videos this found 26 pauses: 23 that the server also found and 3 it did not. It missed 4 of the server's 28 pauses of that length. Those are the same videos the 6 seconds was chosen on, measured from the server's copies.
+
 The automatic captions raise or lower the confidence. The rules are in [`detect.rs`](crates/worker/src/detect.rs), and what viewers' skips can change is in [`rules.rs`](crates/api/src/rules.rs).
 
 ### Known limits
 
 - A skip can end a second or two late when the picture barely moves after the video resumes.
 - Talking over a web page or still image can count as a pause.
+- A pause found by browsers may be a still picture with the source's own narrator, so it is only offered as a button.
+- Browsers only find pauses that people watch to the end, plus 10 seconds.
+- Two browsers are enough to publish a pause, and nothing proves that they belong to different people.
 - Reactions without "React" in the title are missed.
 - How many pauses it misses has not been measured. On three videos not used for tuning, five frames from each of 50 automatic skips were checked by eye; one ran about 1.5 seconds into the source.
 
@@ -71,8 +77,8 @@ It talks to `http://localhost:8090` unless you build with `API_URL=https://your-
 
 | Path | Contents |
 |---|---|
-| `crates/worker` | Downloads, analyses and deletes videos. The only part that contacts YouTube |
-| `crates/api` | Public API, job queue, review endpoints (Poem, Postgres, Redis as a cache) |
+| `crates/worker` | Downloads, analyses and deletes videos. Contacts YouTube and the downloader sites |
+| `crates/api` | Public API, job queue, review endpoints (Poem, Postgres, Redis as a cache). Asks YouTube's API for titles and channels |
 | `crates/core` | Types shared by both |
 | `extension` | The browser extension (WXT) |
 | `web` | The website (Astro) |
@@ -86,7 +92,7 @@ GitHub Actions runs all of these on every pull request and on every push to `mai
 |---|---|
 | Unit: detector and API rules | `cargo test --workspace` |
 | Unit: skipping and recording | `npm test` in `extension/` |
-| Integration: nginx, API, database and cache | `docker compose up -d --build --wait nginx && docker compose stop worker && python3 tests/api.py` |
+| Integration: nginx, API, database and cache | `export COMPOSE_FILE=compose.yaml:tests/compose.yaml`, then `docker compose up -d --build --wait nginx && docker compose stop worker && python3 tests/api.py` |
 | End to end: the extension in Chromium | `npm run build && npx playwright install chromium && npm run e2e` in `extension/` |
 | End to end: the extension in Firefox | `npm run build && npm run e2e:firefox` in `extension/` (needs Docker) |
 
@@ -105,7 +111,7 @@ See [docs/deploy.md](docs/deploy.md).
 
 ## Disclaimer
 
-This is an unofficial project. It is not affiliated with or endorsed by xQc, YouTube or Google. YouTube's terms do not allow downloading videos or automated access without permission, and the worker does both. Running it is your decision and your risk.
+This is an unofficial project. It is not affiliated with or endorsed by xQc, YouTube or Google. YouTube's terms do not allow downloading videos or automated access without permission, and the worker does both. It can also use three downloader websites ([docs/deploy.md](docs/deploy.md#downloader-sites)), which does not change that. Running it is your decision and your risk.
 
 ## License
 

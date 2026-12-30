@@ -32,6 +32,8 @@ SEGMENTS = {
     ],
 }
 calls = []
+#: Set to have the API say the video was never analysed.
+unknown = []
 
 
 class Quiet(http.server.BaseHTTPRequestHandler):
@@ -48,6 +50,8 @@ class Quiet(http.server.BaseHTTPRequestHandler):
 
 class Youtube(Quiet):
     def do_GET(self):
+        if self.path == "/clip.webm":
+            return self.answer((HERE / "clip.webm").read_bytes(), "video/webm")
         self.answer((HERE / "watch.html").read_bytes(), "text/html")
 
 
@@ -55,7 +59,8 @@ class Api(Quiet):
     def do_GET(self):
         path = urllib.parse.urlparse(self.path).path
         calls.append((path, None))
-        found = [{"id": "UC1", "handle": "@xqcow", "name": "xQc"}] if path == "/v1/channels" else SEGMENTS
+        segments = {"videoId": ID, "status": "unknown", "segments": []} if unknown else SEGMENTS
+        found = [{"id": "UC1", "handle": "@xqcow", "name": "xQc"}] if path == "/v1/channels" else segments
         self.answer(json.dumps(found).encode(), "application/json")
 
     def do_POST(self):
@@ -186,7 +191,7 @@ def run(session, addon):
 
     driver("POST", f"{session}/window", {"handle": welcome})
     # A real click, because Firefox only asks for permission after one.
-    found = driver("POST", f"{session}/element", {"using": "css selector", "value": "[data-share=yes]"})
+    found = driver("POST", f"{session}/element", {"using": "css selector", "value": "[data-question=shareSkips] [data-answer=yes]"})
     driver("POST", f"{session}/element/{next(iter(found.values()))}/click")
     until("the answer is saved", lambda: "will be shared" in js("return document.querySelector('#done').textContent"))
     driver("POST", f"{session}/window", {"handle": home})
@@ -198,6 +203,22 @@ def run(session, addon):
     until("skips are shared", lambda: "/v1/events" in paths())
     sent = next(body for path, body in calls if path == "/v1/events")
     check("shares skips after a yes", any(e["kind"] == "auto_skip" and e.get("segmentId") == 1 for e in sent["events"]))
+
+    unknown.append(True)
+    driver("POST", f"{session}/window", {"handle": welcome})
+    found = driver("POST", f"{session}/element", {"using": "css selector", "value": "[data-question=findPauses] [data-answer=yes]"})
+    driver("POST", f"{session}/element/{next(iter(found.values()))}/click")
+    until("the answer is saved", lambda: "help find pauses" in js("return document.querySelector('#done').textContent"))
+    driver("POST", f"{session}/window", {"handle": home})
+    go("&clip")
+    time.sleep(2)
+    js("const v = document.querySelector('video'); v.playbackRate = 2; v.play()")
+    until("the clip is watched", lambda: now() > 31.5, 30)
+    js("window.dispatchEvent(new Event('pagehide'))")
+    until("the pause is shared", lambda: any(path.endswith("/pauses") for path in paths()))
+    pauses = next(body for path, body in calls if path.endswith("/pauses"))["pauses"]
+    check("finds a pause in the picture", len(pauses) == 1
+          and abs(pauses[0]["startMs"] - 12_000) <= 500 and abs(pauses[0]["endMs"] - 20_000) <= 500)
 
 
 main()
