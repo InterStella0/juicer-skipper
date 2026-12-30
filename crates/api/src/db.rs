@@ -1,13 +1,13 @@
 //! All SQL lives here.
 
 use anyhow::Result;
-use skipper_core::{Job, Outcome, Report, Segment, Upload, is_reaction};
+use skipper_core::{Job, Outcome, Report, Segment, is_reaction};
 use sqlx::{FromRow, PgPool, types::Json};
 use uuid::Uuid;
 
 use crate::{
     rules::{self, Lead, Span},
-    youtube::Details,
+    youtube::{Details, Upload},
 };
 
 const MAX_ATTEMPTS: i32 = 3;

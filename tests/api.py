@@ -11,6 +11,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -102,10 +103,6 @@ try:
     check("worker needs a token", call("POST", "/internal/lease")[0], 401)
     check("worker token is not an admin token", call("GET", "/admin/missed", token=WORKER)[0], 401)
 
-    upload = {"videoId": VIDEO, "channelId": "UCtest", "title": "Test | xQc Reacts"}
-    game = {**upload, "videoId": "test_gaming", "title": "xQc plays a game"}
-    check("new uploads", call("POST", "/internal/uploads", [upload, game], WORKER)[0], 204)
-    check("only reactions are queued", sql("SELECT string_agg(id, ',') FROM videos WHERE id LIKE 'test\\_%'"), VIDEO)
     check("request", call("POST", f"/v1/videos/{VIDEO}/request")[0], 202)
     check("request again", call("POST", f"/v1/videos/{VIDEO}/request")[0], 202)
     check("queued once", sql(f"SELECT count(*) FROM analyses WHERE video_id = '{VIDEO}'"), "1")
@@ -129,7 +126,7 @@ try:
     check("only xQc's are kept", sql("SELECT count(*) FROM videos WHERE id IN ('test_others', 'test_absent')"), "0")
     check("no pauses for them either", sql("SELECT count(*) FROM found_pauses WHERE video_id LIKE 'test\\_%'"), "0")
     check("nothing is queued unchecked", call("POST", "/v1/videos/test_broken/request")[0], 503)
-    redis("SET", "limit:lookup:all", "9000")
+    redis("SET", "limit:lookup:all", "8000")
     check("daily limit", call("POST", "/v1/videos/test_unseen/request")[0], 503)
     redis("DEL", "limit:lookup:all")
 
@@ -192,6 +189,13 @@ try:
     check("event for an unknown video", share(people[0], {"kind": "watched", "fromMs": 1, "toMs": 3}, video="nosuchvideo"), 404)
     subprocess.run(["docker", "compose", "restart", "-t", "5", "api"], cwd=ROOT, check=True, capture_output=True)
     subprocess.run(["docker", "compose", "up", "-d", "--wait", "api"], cwd=ROOT, check=True, capture_output=True)
+    queued = "SELECT string_agg(video_id || ' ' || priority, ',') FROM analyses WHERE video_id IN ('test_upload', 'test_stream')"
+    for _ in range(20):  # New uploads are looked for on start.
+        if sql(queued):
+            break
+        time.sleep(0.5)
+    time.sleep(1)
+    check("new uploads are queued, if they are reactions", sql(queued), "test_upload 0")
     redis("DEL", f"segments:1:{VIDEO}")  # Leads are recalculated on start.
     actions = {s["id"]: s["action"] for s in segments()["segments"]}
     check("three undos turn a skip into a button", actions[first], "button")

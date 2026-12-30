@@ -55,7 +55,8 @@ Anyone can call the API without the extension. With `YOUTUBE_API_KEY` set, the A
 To get a key: in [Google Cloud](https://console.cloud.google.com/apis/library/youtube.googleapis.com), enable "YouTube Data API v3", create an API key and restrict it to that API.
 
 - A lookup costs 1 of the 10,000 free units a day. Each video is looked up once; refused ones from other channels again after an hour.
-- One address can have 30 videos looked up per hour, and everyone together 9,000 per day. After that, or when YouTube doesn't answer, new requests get a 503. Uploads found in the channel feeds are still queued, because they need no lookup.
+- One address can have 30 videos looked up per hour, and everyone together 8,000 per day. After that, or when YouTube doesn't answer, new requests get a 503.
+- The API also looks for new uploads on every channel every 15 minutes, which takes about 1,500 units a day. Without a key, or when YouTube's API fails, it reads the public channel feeds instead. While `ANALYSIS_PAUSED` is set, it does not look.
 - YouTube's API terms forbid using it in a service that downloads videos, so Google may withdraw the key.
 
 ## Worker
@@ -64,7 +65,7 @@ The worker is its own container in every file. It has no port and asks the API f
 
 It needs the voiceprint. Copy `voiceprint.txt` onto the server, outside the checkout because a deploy can wipe that, and make it readable by the container's user (uid 1000).
 
-YouTube often refuses addresses that belong to hosting companies. The worker then says "YouTube refuses this computer", puts the video back in the queue and leaves YouTube alone for 24 hours, then 48, then a week. Restarting it starts that over, so don't restart it to try again.
+YouTube often refuses addresses that belong to hosting companies. The worker then says "YouTube refuses this computer", puts the video back in the queue and leaves YouTube alone for 24 hours, then 48, then a week, until YouTube answers again. Restarting it starts that over, so don't restart it to try again.
 
 ### Downloader sites
 
@@ -83,7 +84,7 @@ Try it on the server before unpausing:
 
 `docker compose -f compose.prod.yaml run --rm worker analyze VIDEO_ID`
 
-- A site that refuses the worker is left alone for an hour. If every source refuses, the worker stops for 24 hours, as above.
+- A site that refuses the worker is left alone for an hour. If every source refuses, the worker waits until the first of them may be asked again, so usually an hour.
 - The sites see which videos are analysed and the server's address. The browser is not given the worker's token, and only files from hosts listed in [`sites.rs`](../crates/worker/src/sites.rs) are downloaded.
 - The files from turboscribe and savefrom come from Google, sometimes slowly at first.
 - TurboScribe's page may call a file Arabic or Bangla. The voice is still the original one.
