@@ -1,10 +1,12 @@
 """Exercises a running stack over HTTP, playing the part of the worker.
 
 Usage: python3 tests/api.py [base-url]   (reads the tokens from .env; needs the worker stopped)
+The stack must have been started with tests/compose.yaml, which stands in for YouTube's API.
 """
 
 import http.client
 import json
+import os
 import pathlib
 import re
 import subprocess
@@ -17,6 +19,7 @@ import uuid
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8090"
 ROOT = pathlib.Path(__file__).parent.parent
 ENV = dict(l.split("=", 1) for l in (ROOT / ".env").read_text().split() if "=" in l)
+os.environ["COMPOSE_FILE"] = "compose.yaml:tests/compose.yaml"
 VIDEO = "test_" + uuid.uuid4().hex[:6]
 
 
@@ -88,7 +91,7 @@ try:
     check("compressed", fetch("/", Accept_Encoding="gzip")[1].get("content-encoding"), "gzip")
     check("too large", fetch("/v1/events", b"x" * 3_000_000)[0], 413)
     fetch(f"/v1/videos/{VIDEO}/request", b"", X_Forwarded_For="203.0.113.5", X_Real_IP="6.6.6.6")
-    check("only the proxy says who is calling", redis("--scan", "--pattern", "limit:*"), "limit:request:203.0.113.5")
+    check("only the proxy says who is calling", redis("--scan", "--pattern", "limit:request:*"), "limit:request:203.0.113.5")
     sql(f"DELETE FROM videos WHERE id = '{VIDEO}'")
     redis("FLUSHALL")
 
@@ -108,6 +111,27 @@ try:
     check("queued once", sql(f"SELECT count(*) FROM analyses WHERE video_id = '{VIDEO}'"), "1")
     check("a viewer moves it up", sql(f"SELECT priority FROM analyses WHERE video_id = '{VIDEO}'"), "10")
     check("queued", segments()["status"], "queued")
+
+    # Anyone can call the API without the extension, so it checks videos itself.
+    def lookups():
+        return redis("GET", "limit:lookup:all")
+
+    pause = {"clientId": str(uuid.uuid4()), "durationMs": 600000, "pauses": [{"startMs": 1000, "endMs": 9000}]}
+    redis("DEL", "limit:lookup:all")
+    for name, video, status in [("not a reaction", "test_gaming", "not_reaction"),
+                                ("another channel", "test_others", "unknown"), ("no such video", "test_absent", "unknown")]:
+        check(f"{name}: refused", call("POST", f"/v1/videos/{video}/request")[0], 404)
+        check(f"{name}: status", call("GET", f"/v1/videos/{video}/segments")[1]["status"], status)
+        call("POST", f"/v1/videos/{video}/request")
+        call("POST", f"/v1/videos/{video}/pauses", pause)
+    check("each is looked up once", lookups(), "3")
+    check("and none is queued", sql("SELECT count(*) FROM analyses WHERE status = 'queued' AND video_id LIKE 'test\\_%'"), "1")
+    check("only xQc's are kept", sql("SELECT count(*) FROM videos WHERE id IN ('test_others', 'test_absent')"), "0")
+    check("no pauses for them either", sql("SELECT count(*) FROM found_pauses WHERE video_id LIKE 'test\\_%'"), "0")
+    check("nothing is queued unchecked", call("POST", "/v1/videos/test_broken/request")[0], 503)
+    redis("SET", "limit:lookup:all", "9000")
+    check("daily limit", call("POST", "/v1/videos/test_unseen/request")[0], 503)
+    redis("DEL", "limit:lookup:all")
 
     job = lease()
     check("lease", job["videoId"], VIDEO)
@@ -146,7 +170,7 @@ try:
     ready = segments()
     check("ready", (ready["status"], ready["durationMs"]), ("ready", 600000))
     check("actions", [s["action"] for s in ready["segments"]], ["skip", "button", "marker"])
-    check("cached", redis("EXISTS", f"segments:1:{VIDEO}"), "1")
+    check("cached for an hour", int(redis("TTL", f"segments:1:{VIDEO}")) > 3500, True)
     redis("FLUSHALL")
     check("survives losing the cache", segments(), ready)
 
@@ -215,6 +239,9 @@ try:
 
     codes = [call("POST", f"/v1/videos/{VIDEO}/request")[0] for _ in range(31)]
     check("rate limit", (codes[0], codes[-1]), (202, 429))
+    redis("FLUSHALL")
+    codes = [call("POST", f"/v1/videos/test_{n:06}/pauses", pause)[0] for n in range(31)]
+    check("rate limit for new videos", (codes[0], codes[-1]), (202, 429))
 finally:
     redis("FLUSHALL")
     sql("DELETE FROM videos WHERE id LIKE 'test\\_%'")

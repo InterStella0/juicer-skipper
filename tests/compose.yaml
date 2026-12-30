@@ -1,0 +1,14 @@
+# Added to ../compose.yaml by the tests, so that they don't need YouTube:
+#   COMPOSE_FILE=compose.yaml:tests/compose.yaml docker compose up -d --build --wait nginx
+services:
+  api:
+    environment:
+      YOUTUBE_API_KEY: test
+      YOUTUBE_API_URL: http://youtube:8000
+    depends_on: [youtube]
+
+  youtube:
+    image: python:3.13-slim-trixie
+    init: true
+    command: python3 -u /youtube.py
+    volumes: ["./tests/youtube.py:/youtube.py:ro"]

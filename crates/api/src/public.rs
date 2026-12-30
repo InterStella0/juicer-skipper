@@ -10,7 +10,11 @@ use poem_openapi::{
 use skipper_core::is_video_id;
 use uuid::Uuid;
 
-use crate::{App, db, rules};
+use crate::{
+    App, db,
+    guard::{self, Verdict},
+    rules,
+};
 
 #[derive(Object)]
 struct Channel {
@@ -146,11 +150,12 @@ enum Accepted {
     Ok,
     #[oai(status = 400)]
     Invalid,
+    /// No such video, or not a reaction on one of the channels.
     #[oai(status = 404)]
     UnknownVideo,
     #[oai(status = 429)]
     TooMany,
-    /// Analysis is switched off or the queue is full.
+    /// Analysis is switched off, the queue is full or YouTube cannot be asked about the video.
     #[oai(status = 503)]
     Busy,
 }
@@ -200,8 +205,12 @@ impl Public {
         if self.0.paused {
             return Ok(Accepted::Busy);
         }
-        if !self.0.cache.allow("request", &who(ip), 30, 3600).await {
+        let who = guard::caller(ip.0);
+        if !self.0.cache.allow("request", &who, 30, 3600).await {
             return Ok(Accepted::TooMany);
+        }
+        if let Some(refusal) = self.refusal(&id, &who).await? {
+            return Ok(refusal);
         }
         let queued = db::request(&self.0.db, &id, 10).await.map_err(fail)?;
         Ok(if queued { Accepted::Ok } else { Accepted::Busy })
@@ -220,8 +229,12 @@ impl Public {
         if !is_video_id(&id) || !pauses.iter().all(valid) {
             return Ok(Accepted::Invalid);
         }
-        if !self.0.cache.allow("pauses", &who(ip), 120, 3600).await {
+        let who = guard::caller(ip.0);
+        if !self.0.cache.allow("pauses", &who, 120, 3600).await {
             return Ok(Accepted::TooMany);
+        }
+        if let Some(refusal) = self.refusal(&id, &who).await? {
+            return Ok(refusal);
         }
         let published = db::add_found(&self.0.db, &id, body.client_id, body.duration_ms, &pauses)
             .await
@@ -243,7 +256,12 @@ impl Public {
         if !is_video_id(&video_id) || events.iter().any(|e| e.to_ms <= e.from_ms) {
             return Ok(Accepted::Invalid);
         }
-        if !self.0.cache.allow("events", &who(ip), 240, 3600).await {
+        if !self
+            .0
+            .cache
+            .allow("events", &guard::caller(ip.0), 240, 3600)
+            .await
+        {
             return Ok(Accepted::TooMany);
         }
         let events: Vec<_> = events
@@ -277,6 +295,17 @@ impl Public {
 }
 
 impl Public {
+    /// What to answer if the video is not one to work on.
+    async fn refusal(&self, id: &str, who: &str) -> poem::Result<Option<Accepted>> {
+        let verdict = guard::check(&self.0, id, who).await.map_err(fail)?;
+        Ok(match verdict {
+            Verdict::Allowed => None,
+            Verdict::Refused => Some(Accepted::UnknownVideo),
+            Verdict::TooMany => Some(Accepted::TooMany),
+            Verdict::Unknown => Some(Accepted::Busy),
+        })
+    }
+
     async fn load(&self, id: &str) -> anyhow::Result<Segments> {
         let mut out = Segments {
             video_id: id.to_owned(),
@@ -329,10 +358,6 @@ fn publish(row: db::SegmentRow) -> Option<Segment> {
         },
         action,
     })
-}
-
-fn who(ip: RealIp) -> String {
-    ip.0.map_or_else(|| "unknown".to_owned(), |ip| ip.to_string())
 }
 
 /// Logs the cause and answers with a plain 500.

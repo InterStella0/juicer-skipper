@@ -13,14 +13,14 @@ use anyhow::{Context, Result};
 use skipper_core::{Job, LeasedReport, Outcome, Upload};
 
 use crate::{
-    fetch,
+    fetch::{self, Channel},
     pipeline::{self, Settings},
 };
 
 const IDLE: Duration = Duration::from_secs(10);
 const HEARTBEAT: Duration = Duration::from_secs(60);
 const FEED_CHECK: Duration = Duration::from_secs(15 * 60);
-/// How long to leave YouTube alone after the first, second and later refusals in a row.
+/// How long to stop after every source refused, for the first, second and later times in a row.
 const COOLDOWN_HOURS: [u64; 3] = [24, 48, 7 * 24];
 
 struct Api {
@@ -53,16 +53,18 @@ impl Api {
             .with_context(|| format!("POST {path}"))
     }
 
-    fn lease(&self) -> Result<Option<Job>> {
+    fn lease(&self) -> Result<Option<(Job, Vec<Channel>)>> {
         let mut response = self.post("lease", ())?;
         if response.status() == 204 {
             return Ok(None);
         }
-        Ok(Some(response.body_mut().read_json()?))
+        Ok(Some((response.body_mut().read_json()?, self.channels()?)))
     }
 
-    fn channels(&self) -> Result<Vec<String>> {
-        Ok(self.post("channels", ())?.body_mut().read_json()?)
+    fn channels(&self) -> Result<Vec<Channel>> {
+        let url = format!("{}/v1/channels", self.base);
+        let mut response = self.agent.get(&url).call().context("GET channels")?;
+        Ok(response.body_mut().read_json()?)
     }
 }
 
@@ -85,11 +87,11 @@ pub fn run(settings: &Settings) -> Result<()> {
         });
         loop {
             match api.lease() {
-                Ok(Some(job)) if work(settings, &api, &job) => refusals = 0,
+                Ok(Some((job, channels))) if work(settings, &api, &job, &channels) => refusals = 0,
                 Ok(Some(_)) => {
                     let hours = cooldown(refusals);
                     refusals += 1;
-                    eprintln!("YouTube refuses this address: trying again in {hours} hours");
+                    eprintln!("refused by every source: trying again in {hours} hours");
                     blocked.store(true, Ordering::Relaxed);
                     thread::sleep(Duration::from_secs(hours * 3600));
                     blocked.store(false, Ordering::Relaxed);
@@ -108,8 +110,8 @@ fn cooldown(refusals: usize) -> u64 {
     COOLDOWN_HOURS[refusals.min(COOLDOWN_HOURS.len() - 1)]
 }
 
-/// Returns false if YouTube refused the worker itself.
-fn work(settings: &Settings, api: &Api, job: &Job) -> bool {
+/// Returns false if every source refused the worker itself.
+fn work(settings: &Settings, api: &Api, job: &Job, channels: &[Channel]) -> bool {
     eprintln!("{}: started", job.video_id);
     let (done, stopped) = mpsc::channel::<()>();
     let report = thread::scope(|scope| {
@@ -121,7 +123,7 @@ fn work(settings: &Settings, api: &Api, job: &Job) -> bool {
                 }
             }
         });
-        let report = pipeline::analyse(settings, &job.video_id, &job.channels);
+        let report = pipeline::analyse(settings, &job.video_id, channels);
         drop(done);
         report
     });
@@ -152,9 +154,9 @@ fn work(settings: &Settings, api: &Api, job: &Job) -> bool {
 fn report_uploads(api: &Api) -> Result<()> {
     let mut found: Vec<Upload> = Vec::new();
     for channel in api.channels()? {
-        match fetch::uploads(&channel) {
+        match fetch::uploads(&channel.id) {
             Ok(uploads) => found.extend(uploads),
-            Err(e) => eprintln!("feed {channel}: {e:#}"),
+            Err(e) => eprintln!("feed {}: {e:#}", channel.id),
         }
     }
     api.post("uploads", &found)?;

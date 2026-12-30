@@ -28,10 +28,15 @@ FROM denoland/deno:bin-2.9.10 AS deno
 
 FROM python:3.13-slim-trixie AS worker
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ffmpeg ca-certificates \
+ && apt-get install -y --no-install-recommends ffmpeg ca-certificates curl xvfb xauth python3-tk \
  && rm -rf /var/lib/apt/lists/*
+# For the downloader sites. Google's build, because Debian's crashed in zegraph-tracker. x86 only.
+RUN curl -fsSLo /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends /tmp/chrome.deb \
+ && rm -rf /tmp/chrome.deb /var/lib/apt/lists/*
 COPY --from=deno /deno /usr/local/bin/deno
-RUN pip install --no-cache-dir "yt-dlp[default]==2026.12.12"
+RUN pip install --no-cache-dir "yt-dlp[default]==2026.12.12" "seleniumbase==4.49.2" "pyvirtualdisplay==3.0"
 # Created first, because ADD would give the directory the file's permissions.
 RUN mkdir /models
 ADD --chmod=644 --checksum=sha256:ad4a1802485d8b34c722d2a9d04249662f2ece5d28a7a039063ca22f515a789e \

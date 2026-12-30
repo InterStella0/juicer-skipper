@@ -2,7 +2,7 @@ import './style.css';
 import { api } from '@/lib/api';
 import { Session } from '@/lib/session';
 import { settings } from '@/lib/settings';
-import type { Channel, VideoSegments } from '@/lib/types';
+import type { VideoSegments } from '@/lib/types';
 import { Watcher } from '@/lib/watcher';
 import * as youtube from '@/lib/youtube';
 
@@ -21,14 +21,13 @@ export default defineContentScript({
       watcher?: Watcher;
     }
     let current: Current | null = null;
-    let channels: Channel[] | null = null;
 
     const wait = (seconds: number) =>
       new Promise<void>((resolve) => ctx.setTimeout(resolve, seconds * 1000));
 
     /** The page fills in the channel some time after the address changes. */
     async function isSupported(videoId: string, signal: AbortSignal) {
-      channels ??= await api.channels();
+      const channels = await api.channels();
       for (let i = 0; i < 40 && !signal.aborted; i++) {
         const channel = youtube.channelOf(videoId);
         if (channel) return channels.some((c) => c.id === channel || c.handle === channel);

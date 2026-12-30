@@ -42,10 +42,21 @@ In production, requests go Traefik (Dokploy) → `nginx` (port 80), which serves
    | `SITE_URL` | The public address, such as `https://example.com` |
    | `WORKER_TOKEN`, `ADMIN_TOKEN` | `openssl rand -hex 32` for each, different on staging and production |
    | `VOICEPRINT_FILE` | Full path of `voiceprint.txt` on that server |
+   | `YOUTUBE_API_KEY` | See [Checking videos](#checking-videos) |
    | `CONTACT_EMAIL` | Shown on the privacy and support pages |
    | `STAGING_PORT` | Staging only, 3110 unless set |
 
 5. Production: point the domain at the service `nginx`, port 80. Staging: proxy its domain to `STAGING_PORT`.
+
+### Checking videos
+
+Anyone can call the API without the extension. With `YOUTUBE_API_KEY` set, the API asks YouTube for the title and channel of every video it doesn't know, and refuses those that are not reactions on a supported channel. Without it, anything is queued and only the worker checks.
+
+To get a key: in [Google Cloud](https://console.cloud.google.com/apis/library/youtube.googleapis.com), enable "YouTube Data API v3", create an API key and restrict it to that API.
+
+- A lookup costs 1 of the 10,000 free units a day. Each video is looked up once; refused ones from other channels again after an hour.
+- One address can have 30 videos looked up per hour, and everyone together 9,000 per day. After that, or when YouTube doesn't answer, new requests get a 503. Uploads found in the channel feeds are still queued, because they need no lookup.
+- YouTube's API terms forbid using it in a service that downloads videos, so Google may withdraw the key.
 
 ## Worker
 
@@ -53,7 +64,30 @@ The worker is its own container in every file. It has no port and asks the API f
 
 It needs the voiceprint. Copy `voiceprint.txt` onto the server, outside the checkout because a deploy can wipe that, and make it readable by the container's user (uid 1000).
 
-YouTube often refuses addresses that belong to hosting companies. The worker then says "YouTube refuses this address", puts the video back in the queue and leaves YouTube alone for 24 hours, then 48, then a week. Restarting it starts that over, so don't restart it to try again.
+YouTube often refuses addresses that belong to hosting companies. The worker then says "YouTube refuses this computer", puts the video back in the queue and leaves YouTube alone for 24 hours, then 48, then a week. Restarting it starts that over, so don't restart it to try again.
+
+### Downloader sites
+
+The worker first tries downloader websites in Chrome, and YouTube last. `MEDIA_SOURCES` changes the list or the order; it is `ytsave,turboscribe,savefrom,youtube` unless set. The next one is tried when one fails:
+
+| Source | What it is | Paused seconds it finds, compared with `youtube` |
+|---|---|---|
+| `youtube` | yt-dlp, straight from YouTube | |
+| `ytsave` | app.ytsave.to. It has a Cloudflare check, which seleniumbase passes the way zegraph-tracker does, but not always: on 29 December 2026 it failed many times in a row, then worked again | The same, on two videos |
+| `turboscribe` | turboscribe.ai, also behind Cloudflare. It fails about a third of the time, so the worker asks up to three times. A few videos it never gives | 93% on nine videos, and 8% that `youtube` does not find, most of it in one video |
+| `savefrom` | en1.savefrom.net | It passes on the same YouTube file as `turboscribe` |
+
+`turboscribe` and `savefrom` do not say whose video it is, so YouTube's oEmbed address, used by link previews, is asked. The captions for both come from savefrom.
+
+Try it on the server before unpausing:
+
+`docker compose -f compose.prod.yaml run --rm worker analyze VIDEO_ID`
+
+- A site that refuses the worker is left alone for an hour. If every source refuses, the worker stops for 24 hours, as above.
+- The sites see which videos are analysed and the server's address. The browser is not given the worker's token, and only files from hosts listed in [`sites.rs`](../crates/worker/src/sites.rs) are downloaded.
+- The files from turboscribe and savefrom come from Google, sometimes slowly at first.
+- TurboScribe's page may call a file Arabic or Bangla. The voice is still the original one.
+- When a site changes its page, fix [`sites.py`](../crates/worker/src/sites.py).
 
 ### Running it at home
 

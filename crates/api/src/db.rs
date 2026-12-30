@@ -5,7 +5,10 @@ use skipper_core::{Job, Outcome, Report, Segment, Upload, is_reaction};
 use sqlx::{FromRow, PgPool, types::Json};
 use uuid::Uuid;
 
-use crate::rules::{self, Lead, Span};
+use crate::{
+    rules::{self, Lead, Span},
+    youtube::Details,
+};
 
 const MAX_ATTEMPTS: i32 = 3;
 /// Open jobs allowed before new requests are refused.
@@ -84,6 +87,45 @@ pub async fn segments(db: &PgPool, analysis: i64) -> Result<Vec<SegmentRow>> {
     .bind(analysis)
     .fetch_all(db)
     .await?)
+}
+
+/// Whether the title and channel were checked already, or the worker is about to.
+pub async fn is_known(db: &PgPool, video: &str) -> Result<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM videos v WHERE v.id = $1 AND (v.title IS NOT NULL
+             OR EXISTS (SELECT FROM analyses a
+                 WHERE a.video_id = v.id AND a.status IN ('queued', 'running'))))",
+    )
+    .bind(video)
+    .fetch_one(db)
+    .await?)
+}
+
+/// Saves what YouTube says about a video. One that is not a reaction is settled with that.
+pub async fn remember(db: &PgPool, video: &str, details: &Details, reaction: bool) -> Result<()> {
+    let mut tx = db.begin().await?;
+    sqlx::query(
+        "INSERT INTO videos (id, title, channel_id) VALUES ($1, $2, $3)
+         ON CONFLICT (id) DO UPDATE SET title = $2, channel_id = $3",
+    )
+    .bind(video)
+    .bind(&details.title)
+    .bind(&details.channel_id)
+    .execute(&mut *tx)
+    .await?;
+    if !reaction {
+        sqlx::query(
+            "WITH a AS (
+                 INSERT INTO analyses (video_id, status, finished_at)
+                 VALUES ($1, 'not_reaction', now()) RETURNING id)
+             UPDATE videos SET active_analysis_id = a.id FROM a WHERE videos.id = $1",
+        )
+        .bind(video)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(())
 }
 
 /// Queues a video unless the worker already analysed it or failed in the last day. One that

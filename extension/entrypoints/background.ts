@@ -1,5 +1,6 @@
+import { channels } from '@/lib/channels';
 import { clientId, settings } from '@/lib/settings';
-import type { Message } from '@/lib/types';
+import type { Channel, Message } from '@/lib/types';
 
 const call = (path: string, init?: RequestInit) =>
   fetch(`${__API_URL__}/v1${path}`, {
@@ -12,10 +13,16 @@ const call = (path: string, init?: RequestInit) =>
 const send = (path: string, body: string) =>
   call(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true });
 
+async function loadChannels(): Promise<Channel[]> {
+  const response = await call('/channels');
+  if (!response.ok) throw new Error(`channels: ${response.status}`);
+  return response.json();
+}
+
 async function handle(message: Message): Promise<unknown> {
   switch (message.type) {
     case 'channels':
-      return (await call('/channels')).json();
+      return channels(loadChannels);
     case 'segments':
       return (await call(`/videos/${message.videoId}/segments`)).json();
     case 'request':

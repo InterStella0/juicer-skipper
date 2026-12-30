@@ -2,13 +2,18 @@
 
 use redis::{AsyncCommands, aio::ConnectionManager};
 
-const TTL_SECONDS: u64 = 300;
+/// Changes to a video remove its entry, so this only bounds how long unused ones stay.
+const TTL_SECONDS: u64 = 3600;
 
 #[derive(Clone)]
 pub struct Cache(ConnectionManager);
 
 fn key(video: &str) -> String {
     format!("segments:1:{video}")
+}
+
+fn refused(video: &str) -> String {
+    format!("refused:1:{video}")
 }
 
 impl Cache {
@@ -38,6 +43,23 @@ impl Cache {
         let done: redis::RedisResult<()> = self.0.clone().del(key(video)).await;
         if let Err(e) = done {
             tracing::warn!("cache delete: {e}");
+        }
+    }
+
+    pub async fn is_refused(&self, video: &str) -> bool {
+        let found: redis::RedisResult<bool> = self.0.clone().exists(refused(video)).await;
+        found.unwrap_or_else(|e| {
+            tracing::warn!("cache read: {e}");
+            false
+        })
+    }
+
+    /// Remembers for a while that a video is not one of ours.
+    pub async fn refuse(&self, video: &str) {
+        let done: redis::RedisResult<()> =
+            self.0.clone().set_ex(refused(video), 1, TTL_SECONDS).await;
+        if let Err(e) = done {
+            tracing::warn!("cache write: {e}");
         }
     }
 

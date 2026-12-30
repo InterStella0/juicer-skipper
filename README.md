@@ -77,8 +77,8 @@ It talks to `http://localhost:8090` unless you build with `API_URL=https://your-
 
 | Path | Contents |
 |---|---|
-| `crates/worker` | Downloads, analyses and deletes videos. The only part that contacts YouTube |
-| `crates/api` | Public API, job queue, review endpoints (Poem, Postgres, Redis as a cache) |
+| `crates/worker` | Downloads, analyses and deletes videos. Contacts YouTube and the downloader sites |
+| `crates/api` | Public API, job queue, review endpoints (Poem, Postgres, Redis as a cache). Asks YouTube's API for titles and channels |
 | `crates/core` | Types shared by both |
 | `extension` | The browser extension (WXT) |
 | `web` | The website (Astro) |
@@ -92,7 +92,7 @@ GitHub Actions runs all of these on every pull request and on every push to `mai
 |---|---|
 | Unit: detector and API rules | `cargo test --workspace` |
 | Unit: skipping and recording | `npm test` in `extension/` |
-| Integration: nginx, API, database and cache | `docker compose up -d --build --wait nginx && docker compose stop worker && python3 tests/api.py` |
+| Integration: nginx, API, database and cache | `export COMPOSE_FILE=compose.yaml:tests/compose.yaml`, then `docker compose up -d --build --wait nginx && docker compose stop worker && python3 tests/api.py` |
 | End to end: the extension in Chromium | `npm run build && npx playwright install chromium && npm run e2e` in `extension/` |
 | End to end: the extension in Firefox | `npm run build && npm run e2e:firefox` in `extension/` (needs Docker) |
 
@@ -111,7 +111,7 @@ See [docs/deploy.md](docs/deploy.md).
 
 ## Disclaimer
 
-This is an unofficial project. It is not affiliated with or endorsed by xQc, YouTube or Google. YouTube's terms do not allow downloading videos or automated access without permission, and the worker does both. Running it is your decision and your risk.
+This is an unofficial project. It is not affiliated with or endorsed by xQc, YouTube or Google. YouTube's terms do not allow downloading videos or automated access without permission, and the worker does both. It can also use three downloader websites ([docs/deploy.md](docs/deploy.md#downloader-sites)), which does not change that. Running it is your decision and your risk.
 
 ## License
 

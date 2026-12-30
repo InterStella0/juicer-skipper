@@ -1,4 +1,4 @@
-//! Everything that contacts YouTube. Swap this module to change the media source.
+//! Gets a video from one of the sources. YouTube itself is asked here, the others in `sites`.
 
 use std::{
     path::{Path, PathBuf},
@@ -9,11 +9,72 @@ use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
 use skipper_core::{Upload, VideoInfo, is_video_id};
 
+use crate::{
+    captions::{self, Word},
+    sites::{self, Site},
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Source {
+    Youtube,
+    Site(Site),
+}
+
+impl Source {
+    /// YouTube comes last, because it refuses servers for days.
+    pub const DEFAULT: &str = "ytsave,turboscribe,savefrom,youtube";
+
+    /// Reads a list such as "youtube,ytsave". They are tried in that order.
+    pub fn list(names: &str) -> Result<Vec<Self>> {
+        names
+            .split(',')
+            .map(|name| match name.trim() {
+                "youtube" => Ok(Source::Youtube),
+                "savefrom" => Ok(Source::Site(Site::Savefrom)),
+                "turboscribe" => Ok(Source::Site(Site::Turboscribe)),
+                "ytsave" => Ok(Source::Site(Site::Ytsave)),
+                other => bail!(
+                    "unknown media source {other:?}: use youtube, ytsave, turboscribe or savefrom"
+                ),
+            })
+            .collect()
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Source::Youtube => "youtube",
+            Source::Site(site) => site.name(),
+        }
+    }
+
+    pub fn info(self, id: &str, dir: &Path, channels: &[Channel]) -> Result<Info> {
+        match self {
+            Source::Youtube => info(id, dir),
+            Source::Site(site) => sites::info(site, id, dir, channels),
+        }
+    }
+
+    pub fn media(self, dir: &Path) -> Result<Media> {
+        match self {
+            Source::Youtube => media(dir),
+            Source::Site(site) => sites::media(site, dir),
+        }
+    }
+}
+
+/// A channel whose videos may be analysed.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Channel {
+    pub id: String,
+    /// Starts with "@".
+    pub handle: String,
+}
+
 pub struct Media {
     pub audio: PathBuf,
     pub video: PathBuf,
-    /// Missing when the video has no automatic captions.
-    pub captions: Option<PathBuf>,
+    /// Empty when there are no automatic captions.
+    pub words: Vec<Word>,
 }
 
 pub struct Info {
@@ -38,13 +99,13 @@ fn yt_dlp(seconds: u32) -> Command {
     command
 }
 
-fn video(id: &str) -> Result<&str> {
+pub fn video(id: &str) -> Result<&str> {
     ensure!(is_video_id(id), "not a YouTube video id");
     Ok(id)
 }
 
 /// Saves everything yt-dlp learns about the video in `dir`, for `media` to use.
-pub fn info(id: &str, dir: &Path) -> Result<Info> {
+fn info(id: &str, dir: &Path) -> Result<Info> {
     #[derive(Deserialize)]
     struct Raw {
         title: String,
@@ -74,7 +135,7 @@ pub fn info(id: &str, dir: &Path) -> Result<Info> {
 
 /// Downloads audio, low-resolution video and captions one after another, without
 /// asking YouTube about the video again.
-pub fn media(dir: &Path) -> Result<Media> {
+fn media(dir: &Path) -> Result<Media> {
     let output = yt_dlp(1200)
         .args(["--load-info-json", INFO])
         .args([
@@ -102,17 +163,20 @@ pub fn media(dir: &Path) -> Result<Media> {
         bail!("download: yt-dlp left no audio or no video");
     };
     let captions = dir.join("captions.en-orig.json3");
-    if !captions.exists() {
+    let words = if captions.exists() {
+        captions::parse(&std::fs::read_to_string(captions)?)?
+    } else {
         eprintln!("no captions: {}", last_line(&output.stderr));
-    }
+        Vec::new()
+    };
     Ok(Media {
         audio: to_wav(audio)?,
         video: video.clone(),
-        captions: captions.exists().then_some(captions),
+        words,
     })
 }
 
-fn to_wav(audio: &Path) -> Result<PathBuf> {
+pub fn to_wav(audio: &Path) -> Result<PathBuf> {
     let wav = audio.with_extension("wav");
     let output = Command::new("ffmpeg")
         .args(["-v", "error", "-i"])
@@ -129,13 +193,13 @@ fn to_wav(audio: &Path) -> Result<PathBuf> {
     Ok(wav)
 }
 
-/// YouTube refused this address, not one video. Asking again soon makes it worse.
+/// The named source refused this computer, not one video. Asking again soon makes it worse.
 #[derive(Debug)]
-pub struct Blocked;
+pub struct Blocked(pub &'static str);
 
 impl std::fmt::Display for Blocked {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        f.write_str("YouTube refuses this address")
+        write!(f, "{} refuses this computer", self.0)
     }
 }
 impl std::error::Error for Blocked {}
@@ -146,7 +210,7 @@ fn check(what: &str, output: &Output) -> Result<()> {
     }
     let error = last_line(&output.stderr);
     if is_block(&String::from_utf8_lossy(&output.stderr)) {
-        return Err(anyhow::Error::new(Blocked).context(format!("{what}: {error}")));
+        return Err(anyhow::Error::new(Blocked("YouTube")).context(format!("{what}: {error}")));
     }
     bail!("{what}: {error}")
 }
@@ -189,7 +253,7 @@ fn parse_feed(xml: &str, channel_id: &str) -> Result<Vec<Upload>> {
         .collect())
 }
 
-fn last_line(stderr: &[u8]) -> String {
+pub fn last_line(stderr: &[u8]) -> String {
     let text = String::from_utf8_lossy(stderr);
     text.lines()
         .rfind(|l| !l.trim().is_empty())
@@ -212,6 +276,24 @@ mod tests {
         let got = parse_feed(xml, "UC1").unwrap();
         assert_eq!(got.len(), 1);
         assert_eq!(got[0].title, "A & B | xQc Reacts");
+    }
+
+    #[test]
+    fn reads_the_list_of_sources() {
+        assert_eq!(
+            Source::list("ytsave, turboscribe,youtube").unwrap(),
+            [
+                Source::Site(Site::Ytsave),
+                Source::Site(Site::Turboscribe),
+                Source::Youtube
+            ]
+        );
+        assert_eq!(
+            Source::list(Source::DEFAULT).unwrap().last(),
+            Some(&Source::Youtube)
+        );
+        assert!(Source::list("").is_err());
+        assert!(Source::list("youtube,other").is_err());
     }
 
     #[test]
