@@ -23,6 +23,9 @@ const MERGE_GAP: f32 = 5.0;
 /// Pauses this close to the end of the video are treated as the outro.
 const OUTRO: f32 = 60.0;
 const MIN_LENGTH: f32 = 2.0;
+/// How long before the reported time a missed pause may have ended. Viewers report up to a
+/// minute late, and reports half a minute apart are taken together.
+const LOOK_BACK: f32 = 90.0;
 /// Confidence factor for videos without captions.
 const NO_CAPTIONS: f32 = 0.9;
 
@@ -102,6 +105,44 @@ pub fn segments(motion: &[Motion], voice: &[f32], words: &[Word]) -> Vec<Segment
     }
     found.sort_by_key(|s| s.start_ms);
     found
+}
+
+/// Where viewers missed a pause that `segments` has nothing for: the longest stretch with a
+/// frozen picture shortly before `at_ms`, whoever is talking.
+pub fn look(motion: &[Motion], words: &[Word], at_ms: i32) -> Option<Segment> {
+    let still = still(motion);
+    // Without a voice either way, only the picture decides.
+    let states = decode(&still, &vec![0.5; still.len()]);
+    let at = sample(at_ms as f32 / 1000.0);
+    let from = at.saturating_sub((LOOK_BACK * FPS as f32) as usize);
+    let paused: Vec<State> = states
+        .into_iter()
+        .map(|s| match s {
+            State::PausedQuiet => State::PausedTalk,
+            other => other,
+        })
+        .collect();
+    let (a, b) = spans(&paused, State::PausedTalk)
+        .into_iter()
+        .map(|mut span| {
+            trim_to_still(&mut span, &still);
+            span
+        })
+        .filter(|(a, b)| *a <= at && *b >= from && seconds(b - a) >= MIN_LENGTH)
+        .max_by_key(|(a, b)| b - a)?;
+    let picture = mean(still[a..b].iter().map(|s| f32::from(u8::from(*s))));
+    Some(Segment {
+        start_ms: ms(a),
+        end_ms: ms(b),
+        kind: Kind::PausedTalk,
+        // The API decides what this is worth.
+        confidence: 0.5,
+        signals: Signals {
+            picture: round(picture),
+            transcript: round(word_coverage(words, a, b)),
+            voice: 0.0,
+        },
+    })
 }
 
 /// Whether the source is paused at each sample, judging by the picture alone:
@@ -368,6 +409,23 @@ mod tests {
         let mut quiet = words(0, 14);
         quiet.extend(words(26, 40));
         assert_eq!(paused(&motion, &voice, &quiet).len(), 1);
+    }
+
+    #[test]
+    fn a_second_look_needs_only_a_frozen_picture() {
+        let motion = picture(&[(20, 8.0), (3, 0.1), (20, 8.0), (10, 0.1), (200, 8.0)]);
+        let found = |at_ms| look(&motion, &[], at_ms).map(|s| (s.start_ms, s.end_ms));
+        let (start, end) = found(60_000).unwrap();
+        assert!(
+            start.abs_diff(43_000) <= 500 && end.abs_diff(53_000) <= 500,
+            "{start} {end}"
+        );
+        // While he is still paused, and before that pause.
+        assert_eq!(found(45_000), Some((start, end)));
+        assert!(found(30_000).unwrap().1 <= 23_500);
+        // Nothing froze before this, or not recently.
+        assert_eq!(found(10_000), None);
+        assert_eq!(found(200_000), None);
     }
 
     #[test]

@@ -83,7 +83,10 @@ pub fn run(settings: &Settings) -> Result<()> {
 
 /// Returns false if every source refused the worker itself.
 fn work(settings: &Settings, api: &Api, job: &Job, channels: &[Channel]) -> bool {
-    eprintln!("{}: started", job.video_id);
+    match job.look_ms {
+        Some(at) => eprintln!("{}: looking again before {}s", job.video_id, at / 1000),
+        None => eprintln!("{}: started", job.video_id),
+    }
     let (done, stopped) = mpsc::channel::<()>();
     let report = thread::scope(|scope| {
         scope.spawn(move || {
@@ -94,7 +97,7 @@ fn work(settings: &Settings, api: &Api, job: &Job, channels: &[Channel]) -> bool
                 }
             }
         });
-        let report = pipeline::analyse(settings, &job.video_id, channels);
+        let report = pipeline::analyse(settings, &job.video_id, channels, job.look_ms);
         drop(done);
         report
     });

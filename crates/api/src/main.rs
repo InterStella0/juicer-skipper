@@ -7,7 +7,7 @@ mod rules;
 mod uploads;
 mod youtube;
 
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use anyhow::{Context, Result, ensure};
 use poem::{
@@ -27,6 +27,8 @@ pub struct App {
     pub paused: bool,
     /// Without it, only the worker checks videos.
     pub youtube: Option<youtube::Youtube>,
+    /// Makes the codes that stand for senders. See `guard::sender`.
+    pub sender_key: Arc<str>,
 }
 
 fn env(name: &str) -> Result<String> {
@@ -49,7 +51,7 @@ async fn health(app: Data<&App>) -> StatusCode {
 
 async fn update_leads(app: &App) -> Result<()> {
     // Before tidying deletes the events this is counted from.
-    for video in db::remember_disliked(&app.db).await? {
+    for video in db::remember_disliked(&mut *app.db.acquire().await?, None).await? {
         app.cache.forget(&video).await;
     }
     db::tidy(&app.db).await?;
@@ -78,6 +80,7 @@ async fn main() -> Result<()> {
     if youtube.is_none() {
         tracing::warn!("YOUTUBE_API_KEY is not set: videos are queued without checking them");
     }
+    let admin_token = secret("ADMIN_TOKEN")?;
     let app = App {
         db,
         cache: cache::Cache::connect(&env("REDIS_URL")?).await?,
@@ -86,6 +89,8 @@ async fn main() -> Result<()> {
             key,
             url: env("YOUTUBE_API_URL").unwrap_or_else(|_| youtube::Youtube::URL.to_owned()),
         }),
+        // Never leaves the server, and saves another setting. A new token only makes people count anew.
+        sender_key: admin_token.as_str().into(),
     };
 
     let background = app.clone();
@@ -106,7 +111,7 @@ async fn main() -> Result<()> {
         .at("/healthz", get(health))
         .at("/v1/openapi.json", spec)
         .nest("/internal", private::worker_routes(secret("WORKER_TOKEN")?))
-        .nest("/admin", private::admin_routes(secret("ADMIN_TOKEN")?))
+        .nest("/admin", private::admin_routes(admin_token))
         .nest("/", service)
         // Requests are not logged, because the log would contain IP addresses.
         .data(app);

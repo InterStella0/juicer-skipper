@@ -46,7 +46,8 @@ export class Skipper {
     const wanted =
       segment.kind === 'talk_over' ? this.settings.skipTalkOver : segment.action === 'skip';
     if (wanted && this.settings.mode === 'auto') return { do: 'skip', segment, to };
-    return wanted || segment.action === 'button' ? { do: 'offer', segment, to } : { do: 'nothing' };
+    // Also when he seems to talk over a playing video: a zoom on his face hides that it is paused.
+    return { do: 'offer', segment, to };
   }
 
   /** The viewer undid a skip, or moved into a segment themselves. */

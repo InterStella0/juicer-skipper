@@ -24,8 +24,11 @@ os.environ["COMPOSE_FILE"] = "compose.yaml:tests/compose.yaml"
 VIDEO = "test_" + uuid.uuid4().hex[:6]
 
 
-def call(method, path, body=None, token=None):
+def call(method, path, body=None, token=None, ip=None):
+    """`ip` is the visitor's address, as Traefik would say it."""
     request = urllib.request.Request(BASE + path, method=method)
+    if ip:
+        request.add_header("X-Forwarded-For", ip)
     if token:
         request.add_header("Authorization", f"Bearer {token}")
     if body is not None:
@@ -173,12 +176,27 @@ try:
     redis("FLUSHALL")
     check("survives losing the cache", segments(), ready)
 
-    def share(client, *events, video=VIDEO):
-        body = {"videoId": video, "clientId": str(client), "events": list(events)}
-        return call("POST", "/v1/events", body)[0]
+    def share(person, *events, video=VIDEO, ip=None):
+        body = {"videoId": video, "clientId": str(uuid.uuid4()), "events": list(events)}
+        return call("POST", "/v1/events", body, ip=ip or person)[0]
 
     first, unsure = ready["segments"][0]["id"], ready["segments"][1]["id"]
-    people = [uuid.uuid4() for _ in range(3)]
+    people = ["203.0.113.1", "203.0.113.2", "2001:db8:1:2::1"]
+
+    def restart():
+        """What viewers share is counted on start, and then every ten minutes."""
+        subprocess.run(["docker", "compose", "restart", "-t", "5", "api"], cwd=ROOT, check=True, capture_output=True)
+        subprocess.run(["docker", "compose", "up", "-d", "--wait", "api"], cwd=ROOT, check=True, capture_output=True)
+        time.sleep(1)
+        redis("DEL", f"segments:1:{VIDEO}")
+
+    for ip in ["2001:db8:1:2::7", "2001:db8:1:2::8", "2001:db8:1:2::9"]:
+        share(None, {"kind": "auto_skip", "fromMs": 60000, "toMs": 90000, "segmentId": first},
+              {"kind": "undo", "fromMs": 60000, "toMs": 90000, "segmentId": first},
+              {"kind": "manual_skip", "method": "keyboard", "fromMs": 204000, "toMs": 221000}, ip=ip)
+    restart()
+    check("made-up browsers behind one connection change nothing", segments(), ready)
+    sql(f"DELETE FROM viewer_events WHERE video_id = '{VIDEO}'")
     for person in people:
         check("events", share(
             person,
@@ -195,14 +213,12 @@ try:
     sql(f"UPDATE viewer_events SET kind = 'auto_skip' WHERE video_id = '{VIDEO}' AND kind = 'watched'")
     check("backwards event", share(people[0], {"kind": "watched", "fromMs": 9, "toMs": 3}), 400)
     check("event for an unknown video", share(people[0], {"kind": "watched", "fromMs": 1, "toMs": 3}, video="nosuchvideo"), 404)
-    subprocess.run(["docker", "compose", "restart", "-t", "5", "api"], cwd=ROOT, check=True, capture_output=True)
-    subprocess.run(["docker", "compose", "up", "-d", "--wait", "api"], cwd=ROOT, check=True, capture_output=True)
+    restart()
     queued = "SELECT string_agg(video_id || ' ' || priority, ',') FROM analyses WHERE video_id IN ('test_upload', 'test_stream')"
     for _ in range(20):  # New uploads are looked for on start.
         if sql(queued):
             break
         time.sleep(0.5)
-    time.sleep(1)
     check("new uploads are queued, if they are reactions", sql(queued), "test_upload 0")
     redis("DEL", f"segments:1:{VIDEO}")  # Leads are recalculated on start.
     actions = {s["id"]: s["action"] for s in segments()["segments"]}
@@ -215,9 +231,9 @@ try:
     check("missed spot is reported", [(s["startMs"], s["skippers"]) for s in spots], [(490000, 3)])
     check("but no segment is invented", len(segments()["segments"]), 3)
 
-    def flag(video=VIDEO, **changes):
+    def flag(video=VIDEO, ip=None, **changes):
         body = {"problem": "wrong_skip", "atMs": 91000, "durationMs": 600000, "segmentId": first}
-        return call("POST", f"/v1/videos/{video}/reports", {**body, **changes})[0]
+        return call("POST", f"/v1/videos/{video}/reports", {**body, **changes}, ip=ip)[0]
 
     before = segments()
     check("reports", (flag(), flag(problem="missed_pause", atMs=500000, segmentId=None)), (202, 202))
@@ -229,22 +245,115 @@ try:
     flagged = [r for r in call("GET", "/admin/reports", token=ADMIN)[1] if r["videoId"] == VIDEO]
     check("reports can be reviewed", [(r["problem"], r["segmentId"], r["startMs"], r["link"][-6:]) for r in flagged],
           [("bad_timing", None, None, "&t=91s"), ("missed_pause", None, None, "t=500s"), ("wrong_skip", first, 60000, "&t=60s")])
-    check("reports alone change nothing", segments(), before)
+    check("one person's reports change nothing", segments(), before)
 
     check("reject", call("POST", f"/admin/segments/{first}/review", "rejected", ADMIN)[0], 204)
     check("rejected is hidden at once", first in [s["id"] for s in segments()["segments"]], False)
+
+    # Reports act by themselves once three connections agree.
+    def analysed(*found):
+        """Starts the video over, analysed with these segments. Returns their IDs."""
+        sql(f"DELETE FROM videos WHERE id = '{VIDEO}'")
+        redis("FLUSHALL")
+        call("POST", f"/v1/videos/{VIDEO}/request")
+        finish(found)
+        return [int(i) for i in sql(f"SELECT s.id FROM segments s JOIN analyses a ON a.id = s.analysis_id WHERE a.video_id = '{VIDEO}' ORDER BY s.start_ms").split()]
+
+    def finish(found, length=600000):
+        job = lease()
+        check("the job is for this video", job["videoId"], VIDEO)
+        video = {**report["video"], "durationMs": length}
+        done = {**report, "video": video, "outcome": {"status": "done", "segments": list(found)}}
+        call("POST", f"/internal/analyses/{job['analysisId']}/result", {"leaseToken": job["leaseToken"], "report": done}, WORKER)
+        return job
+
+    def all_flag(**changes):
+        for person in people:
+            check("reported", flag(ip=person, **changes), 202)
+
+    def shown():
+        return [(s["startMs"], s["endMs"], s["kind"], s["action"]) for s in segments()["segments"]]
+
+    skip = (60000, 90000, "paused_talk", "skip")
+    [sure] = analysed(segment(60000, 90000, 0.95))
+    for _ in range(4):
+        flag(ip=people[0], segmentId=sure)
+    flag(ip=people[1], segmentId=sure)
+    check("two people, however often, are not enough", shown(), [skip])
+    flag(ip=people[2], segmentId=sure)
+    check("a third makes a wrong skip a button at once", shown(), [(60000, 90000, "paused_talk", "button")])
+
+    [sure] = analysed(segment(60000, 90000, 0.95))
+    for n in range(10):
+        share(f"198.51.100.{n}", {"kind": "auto_skip", "fromMs": 60000, "toMs": 90000, "segmentId": sure})
+    all_flag(segmentId=sure)
+    check("three among many are not enough", shown(), [skip])
+    all_flag(problem="bad_timing", segmentId=sure)
+    check("nor is saying it twice", shown(), [skip])
+
+    [sure] = analysed(segment(60000, 90000, 0.95))
+    all_flag(problem="ends_late", segmentId=sure)
+    check("the end moves by a second", shown(), [(60000, 89000, "paused_talk", "skip")])
+    flag(ip=people[0], problem="ends_late", segmentId=sure)
+    check("used reports do not count again", shown(), [(60000, 89000, "paused_talk", "skip")])
+    all_flag(problem="starts_early", segmentId=sure)
+    check("the start too", shown(), [(61000, 89000, "paused_talk", "skip")])
+    all_flag(problem="starts_late", segmentId=sure)
+    check("and back", shown(), [(60000, 89000, "paused_talk", "skip")])
+
+    [sure, over, hidden] = analysed(segment(60000, 90000, 0.95), segment(120000, 150000, 0.95, "talk_over"),
+                                    segment(300000, 310000, 0.3))
+    all_flag(problem="missed_pause", atMs=312000, segmentId=None)
+    check("a missed pause we were unsure about is offered", shown()[2:], [(300000, 310000, "paused_talk", "button")])
+    all_flag(problem="missed_pause", atMs=140000, segmentId=sure)
+    check("one we took for talking over is too, but not skipped", shown()[1:2], [(120000, 150000, "paused_talk", "button")])
+    all_flag(problem="missed_pause", atMs=95000, segmentId=None)
+    check("a pause we already skip stays as it is", shown()[0], skip)
+
+    looks = f"SELECT look_ms, status FROM analyses WHERE video_id = '{VIDEO}' AND look_ms IS NOT NULL ORDER BY id"
+    for person, at in zip(people, (500000, 508000, 520000)):
+        flag(ip=person, problem="missed_pause", atMs=at, segmentId=None)
+    check("where there is nothing, the worker looks again", sql(looks), "520000|queued")
+    before = segments()
+    check("while the skips stay", (before["status"], len(before["segments"])), ("ready", 3))
+    job = finish([segment(480000, 495000, 0.5), segment(125000, 130000, 0.5)])
+    check("the worker knows where", job["lookMs"], 520000)
+    check("what it found is offered", shown()[3:], [(480000, 495000, "paused_talk", "button")])
+    check("the rest is kept", segments()["segments"][:3], before["segments"])
+    for person in people:
+        flag(ip=person, problem="missed_pause", atMs=599000, segmentId=None)
+    finish([segment(570000, 580000, 0.5)], length=700000)
+    check("another edit of the video adds nothing", len(shown()), 4)
+    sql(f"DELETE FROM reports WHERE video_id = '{VIDEO}'")  # Room for more from the same people.
+    all_flag(problem="missed_pause", atMs=599000, segmentId=None)
+    check("it does not look twice at one place", sql(looks), "520000|done\n599000|done")
+
+    # Reports from before the analysis count when it is done.
+    sql(f"DELETE FROM videos WHERE id = '{VIDEO}'")
+    redis("FLUSHALL")
+    call("POST", f"/v1/videos/{VIDEO}/request")
+    all_flag(problem="missed_pause", atMs=130000, segmentId=None)
+    finish([segment(120000, 150000, 0.95, "talk_over")])
+    check("early reports are not lost", shown(), [(120000, 150000, "paused_talk", "button")])
+    for _ in range(25):
+        flag(ip=people[0], problem="missed_pause", atMs=10000, segmentId=None)
+    check("one person cannot use up the room", sql(f"SELECT count(*) FROM reports WHERE video_id = '{VIDEO}'"), "22")
 
     # Browsers fill in while the worker has not analysed a video.
     sql(f"DELETE FROM videos WHERE id = '{VIDEO}'")
     redis("FLUSHALL")
 
-    def find(client, *pauses, length=600000):
-        body = {"clientId": str(client), "durationMs": length,
+    def find(person, *pauses, length=600000, ip=None):
+        body = {"clientId": str(uuid.uuid5(uuid.NAMESPACE_URL, person)), "durationMs": length,
                 "pauses": [{"startMs": a, "endMs": b} for a, b in pauses]}
-        return call("POST", f"/v1/videos/{VIDEO}/pauses", body)[0]
+        return call("POST", f"/v1/videos/{VIDEO}/pauses", body, ip=ip or person)[0]
 
     check("one browser is not enough", (find(people[0], (60000, 90000)), find(people[0], (60000, 90000))), (202, 202))
-    check("nothing is published yet", segments()["status"], "unknown")
+    find("made up", (60000, 90000), ip=people[0])
+    check("nor another one behind the same connection", segments()["status"], "unknown")
+    sql(f"DELETE FROM found_pauses WHERE video_id = '{VIDEO}'")
+    find(people[0], (60000, 90000)), find(people[0], (60000, 90000), ip="203.0.113.9")
+    check("nor the same one on another connection", segments()["status"], "unknown")
     check("another edit of the video does not count", find(people[1], (60000, 90000), length=700000), 202)
     check("still nothing", segments()["status"], "unknown")
     check("a second browser agrees", find(people[1], (60500, 89750), (300000, 310000)), 202)

@@ -16,11 +16,19 @@ fn main() -> Result<()> {
     match args.as_slice() {
         ["run"] => service::run(&settings),
         ["analyze", id] => {
-            let report = pipeline::analyse(&settings, id, &[]);
+            let report = pipeline::analyse(&settings, id, &[], None);
+            println!("{}", serde_json::to_string_pretty(&report)?);
+            Ok(())
+        }
+        ["look", id, at] => {
+            let at = at.parse::<i32>()? * 1000;
+            let report = pipeline::analyse(&settings, id, &[], Some(at));
             println!("{}", serde_json::to_string_pretty(&report)?);
             Ok(())
         }
         ["enrol", id, from, to] => pipeline::enrol(&settings, id, from.parse()?, to.parse()?),
-        _ => bail!("usage: worker run | analyze <video-id> | enrol <video-id> <from-s> <to-s>"),
+        _ => bail!(
+            "usage: worker run | analyze <video-id> | look <video-id> <at-s> | enrol <video-id> <from-s> <to-s>"
+        ),
     }
 }

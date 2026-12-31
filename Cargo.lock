@@ -52,12 +52,14 @@ name = "api"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "hmac",
  "poem",
  "poem-openapi",
  "redis",
  "roxmltree",
  "serde",
  "serde_json",
+ "sha2",
  "skipper-core",
  "sqlx",
  "tokio",

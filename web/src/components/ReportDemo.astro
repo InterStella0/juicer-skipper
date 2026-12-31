@@ -4,6 +4,7 @@
 
 /** The same words as in extension/lib/flag.ts. */
 const problems = ['Skipped something good', 'Missed a pause', 'Skip started or ended wrong'];
+const timing = ['Started too early', 'Started too late', 'Ended too early', 'Ended too late'];
 ---
 
 <figure class="demo">
@@ -26,7 +27,11 @@ const problems = ['Skipped something good', 'Missed a pause', 'Skip started or e
         <div class="list" role="group" aria-label="What did Juicer Skipper get wrong?">
           <div data-ask>
             <p>What did Juicer Skipper get wrong?</p>
-            {problems.map((problem) => <button type="button">{problem}</button>)}
+            {problems.map((problem, i) => <button type="button" data-more={i === 2 || undefined}>{problem}</button>)}
+          </div>
+          <div data-ask-more hidden>
+            <p>What was wrong with the skip?</p>
+            {timing.map((problem) => <button type="button">{problem}</button>)}
           </div>
           <p role="status" hidden></p>
         </div>
@@ -53,6 +58,7 @@ const problems = ['Skipped something good', 'Missed a pause', 'Skip started or e
     const logo = find('.logo');
     const list = find('.list');
     const ask = find('[data-ask]');
+    const askMore = find('[data-ask-more]');
     const status = find('[role=status]');
     const page = find('.page');
     const chip = find('.skipped');
@@ -67,6 +73,7 @@ const problems = ['Skipped something good', 'Missed a pause', 'Skip started or e
       list.hidden = !open;
       list.style.minWidth = '';
       ask.hidden = false;
+      askMore.hidden = true;
       status.hidden = true;
       status.textContent = '';
       logo.setAttribute('aria-expanded', String(open));
@@ -75,6 +82,7 @@ const problems = ['Skipped something good', 'Missed a pause', 'Skip started or e
       // So the box stays under the logo.
       list.style.minWidth = `${list.offsetWidth}px`;
       ask.hidden = true;
+      askMore.hidden = true;
       status.hidden = false;
       status.textContent = 'Reported. Thanks!';
     }
@@ -82,8 +90,15 @@ const problems = ['Skipped something good', 'Missed a pause', 'Skip started or e
       show(list.hidden);
       if (!list.hidden) answer.focus({ preventScroll: true });
     });
-    ask.addEventListener('click', (event) => {
-      if (!(event.target as HTMLElement).closest('button')) return;
+    list.addEventListener('click', (event) => {
+      const pressed = (event.target as HTMLElement).closest('button');
+      if (!pressed) return;
+      if (pressed.hasAttribute('data-more')) {
+        ask.hidden = true;
+        askMore.hidden = false;
+        askMore.querySelector('button')!.focus({ preventScroll: true });
+        return;
+      }
       logo.focus({ preventScroll: true });
       thank();
       timer = window.setTimeout(() => show(false), 3000);

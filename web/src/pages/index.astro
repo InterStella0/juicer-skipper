@@ -73,8 +73,8 @@ const listed = stores.chrome || stores.firefox;
       </div>
       <div>
         <dt>He talks over the video</dt>
-        <dd class="strip over" aria-hidden="true"><i class="red"></i><i class="wide red"></i><i></i></dd>
-        <dd>Left alone, unless you turn it on.</dd>
+        <dd class="strip" aria-hidden="true"><i class="red"></i><i class="wide"><em>Skip</em></i><i></i></dd>
+        <dd>You get a Skip button. It can skip these too, if you turn that on.</dd>
       </div>
       <div>
         <dt>Not sure</dt>
@@ -180,7 +180,6 @@ const listed = stores.chrome || stores.firefox;
     font-weight: 600;
     line-height: 24px;
   }
-  .over::after { content: ''; position: absolute; left: 30%; bottom: 0; width: 40%; height: 12px; background: var(--pink); }
   .empty { border: 2px solid var(--empty); background: none; }
 
   .wrong {

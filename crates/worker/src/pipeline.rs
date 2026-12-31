@@ -83,14 +83,20 @@ pub fn check(settings: &Settings) -> Result<()> {
     Ok(())
 }
 
-/// `channels` limits which channels are analysed; empty allows any.
-pub fn analyse(settings: &Settings, id: &str, channels: &[Channel]) -> Report {
+/// `channels` limits which channels are analysed; empty allows any. With `look_ms`, only looks
+/// for a pause that viewers missed shortly before that time.
+pub fn analyse(
+    settings: &Settings,
+    id: &str,
+    channels: &[Channel],
+    look_ms: Option<i32>,
+) -> Report {
     let mut report = Report {
         detector_version: detect::VERSION,
         video: None,
         outcome: Outcome::NotEligible,
     };
-    report.outcome = run(settings, id, channels, &mut report).unwrap_or_else(|e| {
+    report.outcome = run(settings, id, channels, look_ms, &mut report).unwrap_or_else(|e| {
         if e.is::<fetch::Blocked>() {
             eprintln!("{id}: {e:#}");
             return Outcome::Blocked;
@@ -106,6 +112,7 @@ fn run(
     settings: &Settings,
     id: &str,
     channels: &[Channel],
+    look_ms: Option<i32>,
     report: &mut Report,
 ) -> Result<Outcome> {
     // The media is deleted when `_dir` is dropped, including on failure.
@@ -126,6 +133,13 @@ fn run(
         Err(outcome) => return Ok(outcome),
     };
     let motion = motion::measure(&media.video)?;
+    if let Some(at) = look_ms {
+        return Ok(Outcome::Done {
+            segments: detect::look(&motion, &media.words, at)
+                .into_iter()
+                .collect(),
+        });
+    }
     let audio = voice::load(&media.audio)?;
     let embeddings = voice::embeddings(&settings.model, settings.threads, &audio)?;
     let print = voice::read(&settings.voiceprint)?;

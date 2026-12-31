@@ -66,7 +66,7 @@ export default defineContentScript({
           problem,
           atMs,
           durationMs,
-          // A missed pause is not about a skip we know.
+          // The server works out where a missed pause is.
           ...(problem !== 'missed_pause' && segmentId !== undefined && { segmentId }),
         });
     }

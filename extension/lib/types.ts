@@ -45,7 +45,13 @@ export interface ViewerEvent {
   segmentId?: number;
 }
 
-export type Problem = 'wrong_skip' | 'missed_pause' | 'bad_timing';
+export type Problem =
+  | 'wrong_skip'
+  | 'missed_pause'
+  | 'starts_early'
+  | 'starts_late'
+  | 'ends_early'
+  | 'ends_late';
 
 /** What the viewer picked after pressing the logo under the video. */
 export interface Report {

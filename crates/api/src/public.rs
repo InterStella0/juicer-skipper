@@ -13,7 +13,7 @@ use uuid::Uuid;
 use crate::{
     App, db,
     guard::{self, Verdict},
-    rules,
+    rules::{self, Timing},
 };
 
 #[derive(Object)]
@@ -142,8 +142,16 @@ enum Problem {
     WrongSkip,
     /// He paused to talk and nothing happened.
     MissedPause,
-    /// A skip started or ended at the wrong time.
+    /// A skip started or ended at the wrong time. Older extensions do not say more.
     BadTiming,
+    /// It skipped some of the video before he paused.
+    StartsEarly,
+    /// He was already talking when it skipped.
+    StartsLate,
+    /// He was still talking after it.
+    EndsEarly,
+    /// It skipped some of the video after he pressed play.
+    EndsLate,
 }
 
 #[derive(Object)]
@@ -260,7 +268,9 @@ impl Public {
         if let Some(refusal) = self.refusal(&id, &who).await? {
             return Ok(refusal);
         }
-        let published = db::add_found(&self.0.db, &id, body.client_id, body.duration_ms, &pauses)
+        let sender = guard::sender(&self.0.sender_key, &id, &who);
+        let (client, length) = (body.client_id, body.duration_ms);
+        let published = db::add_found(&self.0.db, &id, client, sender, length, &pauses)
             .await
             .map_err(fail)?;
         if published {
@@ -269,8 +279,8 @@ impl Public {
         Ok(Accepted::Ok)
     }
 
-    /// A problem a viewer pointed out with the button under the video. For people to review:
-    /// it changes nothing by itself.
+    /// A problem a viewer pointed out with the button under the video. It changes the skip
+    /// once enough people say the same.
     #[oai(path = "/videos/:id/reports", method = "post")]
     async fn report(
         &self,
@@ -290,17 +300,25 @@ impl Public {
         }
         let report = db::NewReport {
             problem: match body.problem {
-                Problem::WrongSkip => "wrong_skip",
-                Problem::MissedPause => "missed_pause",
-                Problem::BadTiming => "bad_timing",
+                Problem::WrongSkip => db::Problem::WrongSkip,
+                Problem::MissedPause => db::Problem::MissedPause,
+                Problem::BadTiming => db::Problem::BadTiming,
+                Problem::StartsEarly => db::Problem::Timing(Timing::StartsEarly),
+                Problem::StartsLate => db::Problem::Timing(Timing::StartsLate),
+                Problem::EndsEarly => db::Problem::Timing(Timing::EndsEarly),
+                Problem::EndsLate => db::Problem::Timing(Timing::EndsLate),
             },
             at_ms: body.at_ms,
             duration_ms: body.duration_ms,
             segment_id: body.segment_id,
+            sender: guard::sender(&self.0.sender_key, &id, &who),
         };
-        db::add_report(&self.0.db, &id, &report)
+        let changed = db::add_report(&self.0.db, &id, &report)
             .await
             .map_err(fail)?;
+        if changed {
+            self.0.cache.forget(&id).await;
+        }
         Ok(Accepted::Ok)
     }
 
@@ -315,12 +333,8 @@ impl Public {
         if !is_video_id(&video_id) || events.iter().any(|e| e.to_ms <= e.from_ms) {
             return Ok(Accepted::Invalid);
         }
-        if !self
-            .0
-            .cache
-            .allow("events", &guard::caller(ip.0), 240, 3600)
-            .await
-        {
+        let who = guard::caller(ip.0);
+        if !self.0.cache.allow("events", &who, 240, 3600).await {
             return Ok(Accepted::TooMany);
         }
         let events: Vec<_> = events
@@ -342,7 +356,8 @@ impl Public {
                 segment_id: e.segment_id,
             })
             .collect();
-        let known = db::add_events(&self.0.db, &video_id, client_id, &events)
+        let sender = guard::sender(&self.0.sender_key, &video_id, &who);
+        let known = db::add_events(&self.0.db, &video_id, client_id, sender, &events)
             .await
             .map_err(fail)?;
         Ok(if known {

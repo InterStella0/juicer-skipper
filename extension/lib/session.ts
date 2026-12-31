@@ -54,12 +54,15 @@ export class Session {
     this.overlay.destroy();
   }
 
-  /** The segment a report is about: the one playing, or the one just skipped. */
+  /**
+   * The segment a report is about: the one just skipped, or else the one playing. A skip often
+   * lands in the next segment, which is not the one the viewer means.
+   */
   segmentNow(): Segment | undefined {
     if (!this.active) return undefined;
     const time = this.element.currentTime;
     const since = this.skipped ? time - this.skipped.endMs / 1000 : Infinity;
-    return this.skipper.segmentAt(time) ?? (since > -1 && since < RECENT ? this.skipped! : undefined);
+    return since > -1 && since < RECENT ? this.skipped! : this.skipper.segmentAt(time);
   }
 
   private get active() {
@@ -78,10 +81,11 @@ export class Session {
     if (decision.do === 'skip') {
       this.jump(decision.segment, time, decision.to, 'auto_skip');
     } else if (decision.do === 'offer') {
-      if (this.offered !== decision.segment.id) {
+      // Undo stays its full time, even if the next part follows right after a skip.
+      if (this.offered !== decision.segment.id && !this.overlay.closing) {
         this.offered = decision.segment.id;
         const { segment, to } = decision;
-        const text = segment.kind === 'talk_over' ? 'Talking over it?' : 'Paused to talk?';
+        const text = segment.kind === 'talk_over' ? 'Just talking?' : 'Paused to talk?';
         this.overlay.show(text, 'Skip', () =>
           this.jump(segment, this.element.currentTime, to, 'manual_skip'),
         );

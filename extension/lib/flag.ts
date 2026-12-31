@@ -2,10 +2,11 @@ import type { Problem } from './types';
 import * as youtube from './youtube';
 
 const PREFIX = 'juicer-skipper';
-const PROBLEMS: [Problem, string][] = [
-  ['wrong_skip', 'Skipped something good'],
-  ['missed_pause', 'Missed a pause'],
-  ['bad_timing', 'Skip started or ended wrong'],
+const TIMING: [Problem, string][] = [
+  ['starts_early', 'Started too early'],
+  ['starts_late', 'Started too late'],
+  ['ends_early', 'Ended too early'],
+  ['ends_late', 'Ended too late'],
 ];
 
 /** Sends the problem the viewer picked. */
@@ -74,18 +75,16 @@ export class Flag {
     const menu = document.createElement('div');
     menu.className = `${PREFIX}-menu`;
     menu.setAttribute('role', 'group');
-    menu.setAttribute('aria-label', 'What did Juicer Skipper get wrong?');
     if (send) {
-      const title = document.createElement('p');
-      title.textContent = 'What did Juicer Skipper get wrong?';
-      menu.append(title);
-      for (const [problem, text] of PROBLEMS) {
-        const choice = document.createElement('button');
-        choice.type = 'button';
-        choice.textContent = text;
-        choice.addEventListener('click', () => this.report(menu, send, problem));
-        menu.append(choice);
-      }
+      const report = (problem: Problem) => () => this.report(menu, send, problem);
+      ask(menu, 'What did Juicer Skipper get wrong?', [
+        ['Skipped something good', report('wrong_skip')],
+        ['Missed a pause', report('missed_pause')],
+        ['Skip started or ended wrong', () => {
+          ask(menu, 'What was wrong with the skip?', TIMING.map(([problem, text]) => [text, report(problem)]));
+          menu.querySelector('button')!.focus({ preventScroll: true });
+        }],
+      ]);
     } else {
       menu.append(status('Try again when the video is playing, not an ad.'));
     }
@@ -113,6 +112,20 @@ export class Flag {
     this.button.setAttribute('aria-expanded', 'false');
     if (refocus) this.button.focus({ preventScroll: true });
   }
+}
+
+/** Fills the list with a question and its answers. */
+function ask(menu: HTMLElement, question: string, answers: [string, () => void][]) {
+  const title = document.createElement('p');
+  title.textContent = question;
+  menu.setAttribute('aria-label', question);
+  menu.replaceChildren(title, ...answers.map(([text, onPress]) => {
+    const choice = document.createElement('button');
+    choice.type = 'button';
+    choice.textContent = text;
+    choice.addEventListener('click', onPress);
+    return choice;
+  }));
 }
 
 function status(text: string) {

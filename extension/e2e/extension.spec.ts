@@ -83,7 +83,7 @@ test('places markers along the whole bar, not one chapter', async () => {
   expect((last.x - bar.x) / bar.width).toBeCloseTo(80 / 120, 2);
 });
 
-test('offers a button when unsure, and leaves talk-over alone', async () => {
+test('offers a button when unsure, and for talk-over', async () => {
   const page = await open();
   await expect(page.locator('.juicer-skipper-mark')).toHaveCount(3);
   await playFrom(page, 49);
@@ -91,9 +91,26 @@ test('offers a button when unsure, and leaves talk-over alone', async () => {
   expect(await time(page)).toBeLessThan(55);
   await panel(page).getByRole('button', { name: 'Skip' }).click();
   await expect.poll(() => time(page)).toBeGreaterThan(59.8);
+  // The Undo of that skip has to go first.
+  await expect(panel(page)).toHaveCount(0, { timeout: 8000 });
   await playFrom(page, 79);
-  await page.waitForTimeout(2000);
+  await expect(panel(page)).toContainText('Just talking?');
   expect(await time(page)).toBeLessThan(85);
+  await panel(page).getByRole('button', { name: 'Skip' }).click();
+  await expect.poll(() => time(page)).toBeGreaterThan(89.8);
+});
+
+test('keeps Undo when talk-over follows a skip, then offers a button', async () => {
+  const [pause, button] = ready.segments;
+  const after = { id: 4, startMs: 30_000, endMs: 45_000, kind: 'talk_over', action: 'marker' };
+  answer = { ...ready, segments: [pause, after, button] };
+  const page = await open();
+  await expect(page.locator('.juicer-skipper-mark')).toHaveCount(3);
+  await playFrom(page, 9);
+  await expect(panel(page)).toContainText('Skipped 20s');
+  await page.waitForTimeout(3000);
+  await expect(panel(page)).toContainText('Skipped 20s');
+  await expect(panel(page)).toContainText('Just talking?');
 });
 
 test('asks at every pause when set to ask', async () => {
@@ -240,8 +257,25 @@ test('the list closes on Escape or a click elsewhere, and says when sending fail
   await page.locator('video').click({ position: { x: 20, y: 20 } });
   await expect(menu).toHaveCount(0);
   await flag(page).click();
-  await page.getByRole('button', { name: 'Skip started or ended wrong' }).click();
+  await page.getByRole('button', { name: 'Skipped something good' }).click();
   await expect(menu).toContainText('Couldn’t send it');
+});
+
+test('asks what was wrong with the times, about the skip and not the part it landed in', async () => {
+  const [pause, button] = ready.segments;
+  const after = { id: 4, startMs: 29_800, endMs: 45_000, kind: 'talk_over', action: 'marker' };
+  answer = { ...ready, segments: [pause, after, button] };
+  const page = await open();
+  await playFrom(page, 9);
+  await expect(panel(page)).toContainText('Skipped 20s');
+  await page.waitForTimeout(500);
+  await flag(page).click();
+  await page.getByRole('button', { name: 'Skip started or ended wrong' }).click();
+  expect(flagged()).toEqual([]);
+  await expect(page.getByRole('button', { name: 'Started too early' })).toBeFocused();
+  await page.getByRole('button', { name: 'Ended too late' }).click();
+  await expect(page.locator('.juicer-skipper-menu')).toContainText('Reported. Thanks!');
+  expect(flagged()).toEqual([{ problem: 'ends_late', atMs: expect.any(Number), durationMs: 120_000, segmentId: 1 }]);
 });
 
 test('is under the video on supported channels only, and comes back if YouTube rebuilds the row', async () => {

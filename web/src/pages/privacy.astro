@@ -31,7 +31,7 @@ import Page from '../layouts/Page.astro';
     <div>
       <h2>Sent when you report a skip</h2>
       <div>
-        <p>The extension’s logo is under the video. When you press it and pick what’s wrong, it sends the video’s ID and length, the time you were at, the skip it’s about and your answer. There’s no ID for you in it.</p>
+        <p>The extension’s logo is under the video. When you press it and pick what’s wrong, it sends the video’s ID and length, the time you were at, the skip it’s about and your answer. It doesn’t include your random ID.</p>
       </div>
     </div>
     <div>
@@ -45,7 +45,8 @@ import Page from '../layouts/Page.astro';
       <div>
         <ul>
           <li>Shared skips, pauses and reports: 90 days. Results made from them, without an ID, may stay longer.</li>
-          <li>Your IP address: up to an hour, to limit requests. It isn’t stored with what you share.</li>
+          <li>Your IP address: up to an hour, to limit requests.</li>
+          <li>A scrambled code made from your IP address and the video: 90 days, with what you share or report. It lets us count people, so that nobody can change a skip alone. It’s different on every video, and your address can’t be read from it.</li>
         </ul>
         <p>We don’t sell or share any of it, or use it for ads.</p>
         <p>Our use of the data follows the <a href="https://developer.chrome.com/docs/webstore/program-policies/user-data-faq">Chrome Web Store User Data Policy</a>, including the Limited Use requirements.</p>
@@ -61,7 +62,7 @@ import Page from '../layouts/Page.astro';
     <div>
       <h2>Deletion</h2>
       <div>
-        <p>See <a href="/support/">support and removals</a>. We can’t look up what you shared by person, because nothing in them identifies you.</p>
+        <p>See <a href="/support/">support and removals</a>. We can’t look up what you shared by person, because nothing in it says who you are.</p>
       </div>
     </div>
   </section>

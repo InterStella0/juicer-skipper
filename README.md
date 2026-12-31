@@ -6,7 +6,7 @@ He yaps, it skips. A free browser extension that skips the parts of xQc's YouTub
 
 - **Auto** skips his pauses, and Undo takes you back. **Ask me** shows a Skip button instead.
 - When it isn't sure, you get a Skip button.
-- It leaves him talking over a playing video alone, unless you turn that on.
+- When he talks over a playing video, you get a Skip button too. It can skip those parts for you if you turn that on.
 - It works on videos with "React" in the title, on xQc's channel and [the fan channels it supports](https://juicer.queeniemella.cc/faq/#channels).
 
 ## Install the extension
@@ -32,7 +32,11 @@ On Windows, run these in Git Bash. Then load it:
 1. **The server analyses each video once.** A pause has to pass two tests, checked four times a second: the picture is frozen (or only drifts, because an editor added a slow zoom), and the voice is xQc's. Captions raise or lower the confidence.
 2. **The extension gets the times.** It skips the sure pauses and offers a button for likely ones.
 3. **Viewers' browsers fill in.** While a video has no full analysis, the extensions of people who agree look for a frozen picture as they watch. Only the times are sent. When two browsers find the same pause, it becomes a Skip button.
-4. **Viewers correct it.** For people who agree to share, skips and undos adjust the results. An automatic skip becomes a button once 3 people undo it, if they are at least 30% of those it was skipped for. Anyone can report a mistake with the logo under the video.
+4. **Viewers correct it.** For people who agree to share, skips and undos adjust the results. An automatic skip becomes a button once 3 people undo it, if they are at least 30% of those it was skipped for. 
+5. **Reports change skips by themselves.** Anyone can report a mistake with the logo under the video, and nobody has to read it. It takes 3 people, counted by connection:
+   - *Skipped something good* counts as an undo, by the same rule.
+   - *Missed a pause* offers a button at the part they mean, if the server had one it wasn't sure about or took for talking over the video. Otherwise the worker looks there again, going by the picture alone.
+   - *Started or ended wrong* moves that end by a second, at most five in total.
 
 The rules are in [`detect.rs`](crates/worker/src/detect.rs) (server), [`detect.ts`](extension/lib/detect.ts) (browser) and [`rules.rs`](crates/api/src/rules.rs) (viewers).
 
@@ -42,7 +46,7 @@ The rules are in [`detect.rs`](crates/worker/src/detect.rs) (server), [`detect.t
 - Talking over a web page or still image can count as a pause.
 - Reactions without "React" in the title are missed.
 - Browsers can't tell who is talking, so a pause they find may be a still picture with the video's own narrator. They also only find pauses that people watch to the end, plus 10 seconds.
-- Two browsers are enough to publish a pause, and nothing proves that they belong to different people.
+- People are counted by their internet connection. Someone with several connections or a VPN counts more than once, and people who share a connection count as one.
 
 ### Accuracy
 

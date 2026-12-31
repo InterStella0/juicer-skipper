@@ -42,7 +42,7 @@ const chat = [90, 60, 78, 45, 85, 66];
         <p><b>xQc is talking.</b> Other voices don’t count.</p>
       </li>
     </ul>
-    <p>Captions help confirm it. If enough people who share their skips undo an automatic one, it becomes a button for everyone.</p>
+    <p>Captions help confirm it.</p>
   </section>
 
   <section class="before">
@@ -57,11 +57,24 @@ const chat = [90, 60, 78, 45, 85, 66];
     </div>
   </section>
 
+  <section class="mistakes" id="wrong">
+    <div>
+      <h2>When it’s wrong</h2>
+      <p>Press the logo under the video and say what’s wrong. Nobody has to read it: when three people on different connections say the same, it changes for everyone.</p>
+    </div>
+    <ul>
+      <li><b>Skipped something good:</b> it stops skipping by itself and becomes a Skip button. Undos count too, from people who share their skips.</li>
+      <li><b>Missed a pause:</b> it gets a Skip button. If we have nothing there, the server looks again for a frozen picture.</li>
+      <li><b>Started or ended wrong:</b> that end moves by a second, up to five in all.</li>
+    </ul>
+  </section>
+
   <section class="mistakes">
     <h2>Known mistakes</h2>
     <ul>
       <li>A skip can end a second or two late.</li>
       <li>Talking over a web page or image can count as a pause.</li>
+      <li>When the edit zooms in on his face, a pause can look like talking over the video. It’s <a href="/faq/#colours">marked purple</a> with a Skip button.</li>
       <li>Reactions without “React” in the title are missed.</li>
     </ul>
   </section>
@@ -143,12 +156,13 @@ const chat = [90, 60, 78, 45, 85, 66];
   }
 
   .mistakes { display: flex; flex-wrap: wrap; gap: 28px 64px; padding: clamp(56px, 7vw, 88px) var(--gutter); }
-  .mistakes h2 { flex: 1 1 300px; }
+  .mistakes > h2, .mistakes > div { flex: 1 1 300px; }
+  .mistakes p { margin-top: 16px; max-width: 44ch; }
   .mistakes ul { flex: 1.6 1 440px; min-width: 0; }
   .mistakes li { padding: 20px 0; border-bottom: 1px solid var(--line); font-size: 19px; }
   .mistakes li:first-child { padding-top: 0; }
   .mistakes li:last-child { border-bottom: 0; }
   @media (max-width: 480px) {
-    .tests li, .before > div, .before .agree, .mistakes ul { flex-basis: 100%; }
+    .tests li, .before > div, .before .agree, .mistakes > * { flex-basis: 100%; }
   }
 </style>

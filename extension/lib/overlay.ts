@@ -7,7 +7,7 @@ const PREFIX = 'juicer-skipper';
 export class Overlay {
   private bar: HTMLElement | null = null;
   private panel: HTMLElement | null = null;
-  private timer = 0;
+  private timer: number | undefined;
 
   /** Safe to call often; redraws only if YouTube replaced its progress bar. */
   mark(segments: Segment[], duration: number) {
@@ -50,8 +50,14 @@ export class Overlay {
     if (seconds) this.timer = window.setTimeout(() => this.hide(), seconds * 1000);
   }
 
+  /** Whether the panel shown now goes away by itself. */
+  get closing() {
+    return this.timer !== undefined;
+  }
+
   hide() {
     clearTimeout(this.timer);
+    this.timer = undefined;
     this.panel?.remove();
     this.panel = null;
   }

@@ -27,16 +27,17 @@ describe('Skipper', () => {
     expect(skipper(segment({ action: 'button' })).at(12).do).toBe('offer');
   });
 
-  it('leaves talking over the video alone unless asked', () => {
+  it('only offers a button for talking over the video, unless told to skip it', () => {
     const over = segment({ kind: 'talk_over', action: 'marker' });
-    expect(skipper(over).at(12).do).toBe('nothing');
+    expect(skipper(over).at(12).do).toBe('offer');
+    expect(skipper(over, { mode: 'off' }).at(12).do).toBe('nothing');
     expect(skipper(over, { skipTalkOver: true }).at(12).do).toBe('skip');
   });
 
   it('only offers a button when set to ask', () => {
     const over = segment({ kind: 'talk_over', action: 'marker' });
     expect(skipper(segment(), { mode: 'ask' }).at(12).do).toBe('offer');
-    expect(skipper(over, { mode: 'ask' }).at(12).do).toBe('nothing');
+    expect(skipper(over, { mode: 'ask' }).at(12).do).toBe('offer');
     expect(skipper(over, { mode: 'ask', skipTalkOver: true }).at(12).do).toBe('offer');
   });
 

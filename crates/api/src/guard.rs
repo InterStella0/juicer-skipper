@@ -4,7 +4,10 @@
 use std::net::IpAddr;
 
 use anyhow::Result;
+use hmac::{Hmac, KeyInit, Mac};
+use sha2::Sha256;
 use skipper_core::is_reaction;
+use uuid::Uuid;
 
 use crate::{App, db};
 
@@ -77,6 +80,16 @@ pub fn caller(ip: Option<IpAddr>) -> String {
     }
 }
 
+/// Stands for the caller on one video, to count people without storing addresses. Without the
+/// key nobody can find the address by trying them all, or follow a caller to another video.
+pub fn sender(key: &str, video: &str, caller: &str) -> Uuid {
+    let mut mac =
+        Hmac::<Sha256>::new_from_slice(key.as_bytes()).expect("HMAC takes keys of any length");
+    mac.update(format!("sender {video} {caller}").as_bytes());
+    let code = mac.finalize().into_bytes();
+    Uuid::from_slice(&code[..16]).expect("16 bytes")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -88,5 +101,14 @@ mod tests {
         assert_eq!(caller("::ffff:203.0.113.5"), "203.0.113.5");
         assert_eq!(caller("2001:db8:1:2::1"), caller("2001:db8:1:2:ffff::9"));
         assert_ne!(caller("2001:db8:1:2::1"), caller("2001:db8:1:3::1"));
+    }
+
+    #[test]
+    fn a_sender_is_the_same_only_on_one_video() {
+        let code = sender("key", "video1", "203.0.113.5");
+        assert_eq!(code, sender("key", "video1", "203.0.113.5"));
+        assert_ne!(code, sender("key", "video2", "203.0.113.5"));
+        assert_ne!(code, sender("key", "video1", "203.0.113.6"));
+        assert_ne!(code, sender("other", "video1", "203.0.113.5"));
     }
 }

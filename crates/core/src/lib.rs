@@ -47,6 +47,9 @@ pub struct Job {
     pub video_id: String,
     /// Channels whose videos may be analysed.
     pub channels: Vec<String>,
+    /// Only look for a frozen picture shortly before this time, where viewers missed a pause.
+    #[serde(default)]
+    pub look_ms: Option<i32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
