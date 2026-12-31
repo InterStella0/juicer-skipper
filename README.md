@@ -1,58 +1,67 @@
 # Juicer Skipper
 
-A browser extension that skips the parts of xQc reaction videos where the video is paused and he talks. Chrome and Firefox.
+He yaps, it skips. A free browser extension that skips the parts of xQc's YouTube reaction videos where he pauses the video to talk. For Chrome and Firefox.
 
-> **Status: working, not released.** It runs on your own machine. It is not in the browser stores and there is no public server yet.
+**[Website](https://juicer.queeniemella.cc/)** · [FAQ](https://juicer.queeniemella.cc/faq/) · [How it works](https://juicer.queeniemella.cc/how-it-works/) · [Privacy](https://juicer.queeniemella.cc/privacy/) · [Support and removals](https://juicer.queeniemella.cc/support/)
+
+- **Auto** skips his pauses, and Undo takes you back. **Ask me** shows a Skip button instead.
+- When it isn't sure, you get a Skip button.
+- It leaves him talking over a playing video alone, unless you turn that on.
+- It works on videos with "React" in the title, on xQc's channel and [the fan channels it supports](https://juicer.queeniemella.cc/faq/#channels).
+
+## Install the extension
+
+It isn't in the browser stores yet, so you build it yourself. You need Git and [Node.js](https://nodejs.org) 24.
+
+```sh
+git clone https://github.com/InterStella0/juicer-skipper.git
+cd juicer-skipper/extension
+npm install
+API_URL=https://juicer.queeniemella.cc npm run build
+```
+
+On Windows, run these in Git Bash. Then load it:
+
+- **Chrome:** open `chrome://extensions`, turn on Developer mode, choose Load unpacked and pick the folder `extension/.output/chrome-mv3`.
+- **Firefox (142 or newer):** open `about:debugging#/runtime/this-firefox`, choose Load Temporary Add-on and pick `extension/.output/firefox-mv3/manifest.json`. Firefox removes it when it closes.
+
+`API_URL` is the server it gets skips from. Without it, the extension looks for one [on your own computer](#run-your-own-server).
 
 ## How it works
 
-1. **The server analyses each video once.** It only looks at videos on xQc's channels with "React" in the title.
-2. **The extension gets the times.** It jumps over sure pauses, offers a Skip button for likely ones (or for all, if you set it to ask), and leaves him talking over a playing video alone unless you ask.
-3. **Viewers can improve it.** If they agree to share, their skips and undos adjust the results. An automatic skip becomes a button for good once 3 people undo it, if they are at least 30% of those it was skipped for.
-4. **Viewers can flag mistakes.** Pressing the logo under the video reports a wrong skip, a missed pause or bad timing. Reports wait for you at `/admin/reports` and change nothing by themselves.
-5. **Viewers' browsers fill in.** While a video has no full analysis, the extensions of people who agree look for a frozen picture as they watch. Only the times are sent. When two browsers find the same pause, it becomes a Skip button.
+1. **The server analyses each video once.** A pause has to pass two tests, checked four times a second: the picture is frozen (or only drifts, because an editor added a slow zoom), and the voice is xQc's. Captions raise or lower the confidence.
+2. **The extension gets the times.** It skips the sure pauses and offers a button for likely ones.
+3. **Viewers' browsers fill in.** While a video has no full analysis, the extensions of people who agree look for a frozen picture as they watch. Only the times are sent. When two browsers find the same pause, it becomes a Skip button.
+4. **Viewers correct it.** For people who agree to share, skips and undos adjust the results. An automatic skip becomes a button once 3 people undo it, if they are at least 30% of those it was skipped for. Anyone can report a mistake with the logo under the video.
 
-A pause has to pass two tests, four times a second:
-
-| Question | How it is answered |
-|---|---|
-| Is the video paused? | The source picture is frozen, or drifts at one steady rate because an editor added a slow zoom |
-| Is xQc talking? | The sound matches his voiceprint |
-
-Browsers only do the first test, with a minimum of 6 seconds ([`detect.ts`](extension/lib/detect.ts)). On five videos this found 26 pauses: 23 that the server also found and 3 it did not. It missed 4 of the server's 28 pauses of that length. Those are the same videos the 6 seconds was chosen on, measured from the server's copies.
-
-The automatic captions raise or lower the confidence. The rules are in [`detect.rs`](crates/worker/src/detect.rs), and what viewers' skips can change is in [`rules.rs`](crates/api/src/rules.rs).
+The rules are in [`detect.rs`](crates/worker/src/detect.rs) (server), [`detect.ts`](extension/lib/detect.ts) (browser) and [`rules.rs`](crates/api/src/rules.rs) (viewers).
 
 ### Known limits
 
 - A skip can end a second or two late when the picture barely moves after the video resumes.
 - Talking over a web page or still image can count as a pause.
-- A pause found by browsers may be a still picture with the source's own narrator, so it is only offered as a button.
-- Browsers only find pauses that people watch to the end, plus 10 seconds.
-- Two browsers are enough to publish a pause, and nothing proves that they belong to different people.
 - Reactions without "React" in the title are missed.
-- How many pauses it misses has not been measured. On three videos not used for tuning, five frames from each of 50 automatic skips were checked by eye; one ran about 1.5 seconds into the source.
+- Browsers can't tell who is talking, so a pause they find may be a still picture with the video's own narrator. They also only find pauses that people watch to the end, plus 10 seconds.
+- Two browsers are enough to publish a pause, and nothing proves that they belong to different people.
 
-## Run it
+### Accuracy
 
-You need Docker, and a voiceprint (see below).
+These are small checks, not a benchmark. How many pauses the server misses has not been measured.
+
+- **Server:** on three videos not used for tuning, 50 automatic skips were checked by eye, five frames each. One ran about 1.5 seconds into the source.
+- **Browsers:** they only count pauses of 6 seconds or more. On five videos they found 26: 23 that the server also found and 3 it did not. They missed 4 of the server's 28. The 6 seconds was chosen on those same videos.
+
+## Run your own server
+
+For development, or if you'd rather not use ours. You need Docker and a voiceprint.
+
+First copy the settings and fill in the three secrets:
 
 ```sh
-cp .env.example .env     # then fill in the three secrets
-docker compose up -d --build
+cp .env.example .env
 ```
 
-The site and API are at http://localhost:8090. The API also queues recent reaction uploads every 15 minutes, so the worker starts on those right away. To run everything else without the worker, use `docker compose up -d nginx`.
-
-| Command | What it does |
-|---|---|
-| `docker compose run --rm worker analyze <video-id>` | Analyses one video and prints the result |
-| `docker compose logs -f worker` | Shows what is being analysed |
-| `docker compose stop worker` | Stops all downloads and analysis |
-
-### Make a voiceprint
-
-Find a stretch of at least 5 seconds where only the target speaker talks, and give its start and end in seconds:
+Then make the voiceprint. Find a stretch of at least 5 seconds where only the target speaker talks, and give the video's ID and the start and end in seconds:
 
 ```sh
 mkdir -p data && touch data/voiceprint.txt
@@ -61,18 +70,22 @@ docker compose run --rm -v ./data:/enrol -e VOICEPRINT=/enrol/voiceprint.txt wor
 
 A voiceprint is biometric data about a real person. `data/` is ignored by git; keep it private.
 
-### Install the extension
+Then start everything:
 
 ```sh
-cd extension
-npm install
-npm run build
+docker compose up -d --build
 ```
 
-- **Chrome:** open `chrome://extensions`, turn on Developer mode, choose Load unpacked and pick `extension/.output/chrome-mv3`.
-- **Firefox:** open `about:debugging#/runtime/this-firefox`, choose Load Temporary Add-on and pick `extension/.output/firefox-mv3/manifest.json`.
+The site and API are at http://localhost:8090. Build the extension without `API_URL` to use them. The API queues recent reaction uploads every 15 minutes, so the worker starts on those right away.
 
-It talks to `http://localhost:8090` unless you build with `API_URL=https://your-domain`.
+| Command | What it does |
+|---|---|
+| `docker compose up -d nginx` | Starts everything except the worker |
+| `docker compose run --rm worker analyze <video-id>` | Analyses one video and prints the result |
+| `docker compose logs -f worker` | Shows what is being analysed |
+| `docker compose stop worker` | Stops all downloads and analysis |
+
+To put it on a server, see [docs/deploy.md](docs/deploy.md).
 
 ## Layout
 
@@ -105,10 +118,6 @@ No Rust on your computer? Run it in a container:
 docker build -t juicer-skipper-dev -f docker/dev.Dockerfile docker
 docker run --rm -v "$PWD:/src" -v juicer-skipper-cargo:/cargo juicer-skipper-dev cargo test
 ```
-
-## Deploy
-
-See [docs/deploy.md](docs/deploy.md).
 
 ## Disclaimer
 
