@@ -10,6 +10,9 @@ export const videoElement = () =>
   document.querySelector<HTMLVideoElement>('#movie_player video.html5-main-video');
 /** The whole bar. `.ytp-progress-list` is only one chapter of it. */
 export const progressBar = () => document.querySelector<HTMLElement>('.ytp-progress-bar');
+/** The row under the video with Like and Share. */
+export const actions = () => document.querySelector<HTMLElement>('ytd-watch-metadata #actions');
+export const actionButtons = () => actions()?.querySelector<HTMLElement>('ytd-menu-renderer') ?? null;
 export const adShowing = () => player()?.classList.contains('ad-showing') ?? false;
 
 /**

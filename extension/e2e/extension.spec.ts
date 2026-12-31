@@ -21,10 +21,12 @@ const ready = {
 let context: BrowserContext;
 let calls: { path: string; body: any }[];
 let answer: object;
+let reportStatus: number;
 
 test.beforeEach(async () => {
   calls = [];
   answer = ready;
+  reportStatus = 202;
   context = await chromium.launchPersistentContext('', {
     channel: 'chromium',
     args: [`--disable-extensions-except=${build}`, `--load-extension=${build}`, '--autoplay-policy=no-user-gesture-required'],
@@ -38,7 +40,7 @@ test.beforeEach(async () => {
     calls.push({ path, body: route.request().postDataJSON() });
     if (path === '/v1/channels') return route.fulfill({ json: [{ id: 'UC1', handle: '@xqcow', name: 'xQc' }] });
     if (path.endsWith('/segments')) return route.fulfill({ json: answer });
-    return route.fulfill({ status: 202 });
+    return route.fulfill({ status: path.endsWith('/reports') ? reportStatus : 202 });
   });
 });
 test.afterEach(() => context.close());
@@ -197,4 +199,80 @@ test('does not look when the server has analysed the video', async () => {
   answer = { ...ready, durationMs: 32_000, segments: [] };
   await watchClip();
   expect(reports()).toEqual([]);
+});
+
+const flag = (page: Page) => page.getByRole('button', { name: 'Report a problem with Juicer Skipper' });
+const flagged = () => calls.filter((c) => c.path === `/v1/videos/${ID}/reports`).map((c) => c.body);
+
+test('the flag reports the skip that just happened, and nothing about the viewer', async () => {
+  const page = await open();
+  await playFrom(page, 9);
+  await expect(panel(page)).toContainText('Skipped 20s');
+  await flag(page).click();
+  await page.waitForTimeout(1000);
+  expect(flagged()).toEqual([]);
+  await page.getByRole('button', { name: 'Skipped something good' }).click();
+  await expect(page.locator('.juicer-skipper-menu')).toContainText('Reported. Thanks!');
+  expect(flagged()).toEqual([{ problem: 'wrong_skip', atMs: expect.any(Number), durationMs: 120_000, segmentId: 1 }]);
+  // The moment the list opened, not when an answer was picked.
+  expect(flagged()[0].atMs).toBeLessThan((await time(page)) * 1000 - 900);
+  await expect(page.locator('.juicer-skipper-menu')).toHaveCount(0);
+});
+
+test('a missed pause is reported by its time, also before a video is analysed', async () => {
+  answer = unknown;
+  const page = await open();
+  await flag(page).click();
+  await page.getByRole('button', { name: 'Missed a pause' }).click();
+  await expect.poll(flagged).toEqual([{ problem: 'missed_pause', atMs: 0, durationMs: 120_000 }]);
+});
+
+test('the list closes on Escape or a click elsewhere, and says when sending fails', async () => {
+  reportStatus = 503;
+  const page = await open();
+  const menu = page.locator('.juicer-skipper-menu');
+  await flag(page).click();
+  await expect(page.getByRole('button', { name: 'Skipped something good' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(flag(page)).toBeFocused();
+  await flag(page).click();
+  await page.locator('video').click({ position: { x: 20, y: 20 } });
+  await expect(menu).toHaveCount(0);
+  await flag(page).click();
+  await page.getByRole('button', { name: 'Skip started or ended wrong' }).click();
+  await expect(menu).toContainText('Couldn’t send it');
+});
+
+test('is under the video on supported channels only, and comes back if YouTube rebuilds the row', async () => {
+  const other = await open('&owner=/@someoneelse');
+  await other.waitForTimeout(1500);
+  await expect(flag(other)).toHaveCount(0);
+  const page = await open();
+  await expect(flag(page)).toHaveCount(1);
+  await expect(page.locator('#movie_player').getByRole('button')).toHaveCount(0);
+  await page.evaluate(() => document.querySelector('#actions')!.replaceChildren(document.createElement('ytd-menu-renderer')));
+  await expect(flag(page)).toHaveCount(1);
+});
+
+test('asks to wait when an ad is showing', async () => {
+  const page = await open();
+  await expect(flag(page)).toBeVisible();
+  await page.evaluate(() => document.querySelector('#movie_player')!.classList.add('ad-showing'));
+  await flag(page).click();
+  await expect(page.locator('.juicer-skipper-menu')).toContainText('not an ad');
+  await expect(page.locator('.juicer-skipper-menu button')).toHaveCount(0);
+});
+
+test('follows YouTube between its light and dark theme', async () => {
+  const page = await open();
+  await flag(page).click();
+  const colour = () => page.locator('.juicer-skipper-menu').evaluate((menu) => getComputedStyle(menu).backgroundColor);
+  expect(await colour()).toBe('rgb(255, 255, 255)');
+  await page.evaluate(() => document.documentElement.setAttribute('dark', ''));
+  expect(await colour()).toBe('rgb(26, 26, 26)');
+  // Under its button, though it is attached elsewhere.
+  const [button, menu] = await Promise.all([flag(page).boundingBox(), page.locator('.juicer-skipper-menu').boundingBox()]);
+  expect(menu!.x).toBeCloseTo(button!.x, 0);
+  expect(menu!.y).toBeGreaterThanOrEqual(button!.y + button!.height);
 });

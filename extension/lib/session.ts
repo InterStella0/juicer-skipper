@@ -7,6 +7,8 @@ import type { Segment, VideoSegments } from './types';
 import * as youtube from './youtube';
 
 const FLUSH_MS = 60_000;
+/** A report this long after a skip is no longer taken to be about it. */
+const RECENT = 60;
 
 /** Everything that happens while one analysed video is open. */
 export class Session {
@@ -21,6 +23,7 @@ export class Session {
   private ours: number | null = null;
   private offered: number | null = null;
   private arrowAt = 0;
+  private skipped: Segment | null = null;
 
   constructor(
     private readonly element: HTMLVideoElement,
@@ -49,6 +52,14 @@ export class Session {
     this.stop.abort();
     clearInterval(this.flushTimer);
     this.overlay.destroy();
+  }
+
+  /** The segment a report is about: the one playing, or the one just skipped. */
+  segmentNow(): Segment | undefined {
+    if (!this.active) return undefined;
+    const time = this.element.currentTime;
+    const since = this.skipped ? time - this.skipped.endMs / 1000 : Infinity;
+    return this.skipper.segmentAt(time) ?? (since > -1 && since < RECENT ? this.skipped! : undefined);
   }
 
   private get active() {
@@ -83,6 +94,7 @@ export class Session {
 
   private jump(segment: Segment, from: number, to: number, kind: 'auto_skip' | 'manual_skip') {
     this.offered = null;
+    this.skipped = segment;
     this.recorder.add(kind, from, to, segment.id);
     this.seekTo(to);
     this.overlay.show(`Skipped ${Math.round(to - from)}s`, 'Undo', () => {

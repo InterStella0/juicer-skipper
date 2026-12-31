@@ -45,10 +45,21 @@ export interface ViewerEvent {
   segmentId?: number;
 }
 
+export type Problem = 'wrong_skip' | 'missed_pause' | 'bad_timing';
+
+/** What the viewer picked after pressing the logo under the video. */
+export interface Report {
+  problem: Problem;
+  atMs: number;
+  durationMs: number;
+  segmentId?: number;
+}
+
 /** Sent from the page to the background script, which alone talks to the API. */
 export type Message =
   | { type: 'channels' }
   | { type: 'segments'; videoId: string }
   | { type: 'request'; videoId: string }
   | { type: 'events'; videoId: string; events: ViewerEvent[] }
-  | { type: 'pauses'; videoId: string; durationMs: number; pauses: Pause[] };
+  | { type: 'pauses'; videoId: string; durationMs: number; pauses: Pause[] }
+  | { type: 'report'; videoId: string; report: Report };

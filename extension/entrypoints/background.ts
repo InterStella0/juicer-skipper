@@ -43,6 +43,9 @@ async function handle(message: Message): Promise<unknown> {
       const body = JSON.stringify({ clientId: await clientId(), durationMs, pauses });
       return (await send(`/videos/${videoId}/pauses`, body)).ok;
     }
+    case 'report':
+      // The viewer pressed the button that sends this, so it needs no setting. It has no client ID.
+      return (await send(`/videos/${message.videoId}/reports`, JSON.stringify(message.report))).ok;
   }
 }
 

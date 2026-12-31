@@ -15,6 +15,8 @@ const MAX_ATTEMPTS: i32 = 3;
 const MAX_QUEUE: i64 = 500;
 /// Events kept per person per video.
 const MAX_EVENTS: i64 = 500;
+/// Reports kept per video.
+const MAX_REPORTS: i64 = 200;
 /// Pauses kept per person per video.
 const MAX_FOUND: i64 = 200;
 /// Enough to offer a button but not to skip: a browser sees that the picture is
@@ -69,13 +71,16 @@ pub struct SegmentRow {
     pub skipped: i64,
     pub undone: i64,
     pub lead: bool,
+    pub disliked: bool,
 }
 
 pub async fn segments(db: &PgPool, analysis: i64) -> Result<Vec<SegmentRow>> {
     Ok(sqlx::query_as(
-        "SELECT s.id, s.start_ms, s.end_ms, s.kind, s.confidence, s.review,
+        "SELECT s.id, s.start_ms, s.end_ms, s.kind, s.confidence, s.review, s.disliked,
              count(DISTINCT e.client_id) FILTER (WHERE e.kind = 'auto_skip') AS skipped,
-             count(DISTINCT e.client_id) FILTER (WHERE e.kind = 'undo') AS undone,
+             count(DISTINCT e.client_id) FILTER (WHERE e.kind = 'undo' AND EXISTS (
+                 SELECT FROM viewer_events auto WHERE auto.segment_id = e.segment_id
+                     AND auto.client_id = e.client_id AND auto.kind = 'auto_skip')) AS undone,
              EXISTS (SELECT FROM leads l WHERE l.video_id = a.video_id
                  AND l.start_ms < s.end_ms AND l.end_ms > s.start_ms) AS lead
          FROM segments s
@@ -544,6 +549,65 @@ pub async fn missed_spots(db: &PgPool) -> Result<Vec<MissedSpot>> {
     .await?)
 }
 
+pub struct NewReport {
+    pub problem: &'static str,
+    pub at_ms: i32,
+    pub duration_ms: i32,
+    pub segment_id: Option<i64>,
+}
+
+/// Stores a report, unless the video has plenty already.
+pub async fn add_report(db: &PgPool, video: &str, report: &NewReport) -> Result<()> {
+    let mut tx = db.begin().await?;
+    sqlx::query("INSERT INTO videos (id) VALUES ($1) ON CONFLICT DO NOTHING")
+        .bind(video)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(
+        "INSERT INTO reports (video_id, problem, at_ms, duration_ms, segment_id)
+         SELECT $1, $2, $3, $4,
+             (SELECT s.id FROM segments s JOIN analyses a ON a.id = s.analysis_id
+                 WHERE s.id = $5 AND a.video_id = $1)
+         WHERE (SELECT count(*) FROM reports WHERE video_id = $1) < $6",
+    )
+    .bind(video)
+    .bind(report.problem)
+    .bind(report.at_ms)
+    .bind(report.duration_ms)
+    .bind(report.segment_id)
+    .bind(MAX_REPORTS)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+#[derive(FromRow)]
+pub struct ReportRow {
+    pub video_id: String,
+    pub title: Option<String>,
+    pub problem: String,
+    pub at_ms: i32,
+    pub segment_id: Option<i64>,
+    pub start_ms: Option<i32>,
+    pub end_ms: Option<i32>,
+    pub review: Option<String>,
+    pub sent: String,
+}
+
+/// The newest reports first, with the segment each is about.
+pub async fn reports(db: &PgPool) -> Result<Vec<ReportRow>> {
+    Ok(sqlx::query_as(
+        "SELECT r.video_id, v.title, r.problem, r.at_ms, r.segment_id, s.start_ms, s.end_ms,
+             s.review, to_char(r.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS sent
+         FROM reports r JOIN videos v ON v.id = r.video_id
+         LEFT JOIN segments s ON s.id = r.segment_id
+         ORDER BY r.id DESC LIMIT 200",
+    )
+    .fetch_all(db)
+    .await?)
+}
+
 /// Returns the segment's video.
 pub async fn review(db: &PgPool, segment: i64, review: &str) -> Result<Option<String>> {
     Ok(sqlx::query_scalar(
@@ -553,6 +617,33 @@ pub async fn review(db: &PgPool, segment: i64, review: &str) -> Result<Option<St
     .bind(segment)
     .bind(review)
     .fetch_optional(db)
+    .await?)
+}
+
+/// Marks segments that enough viewers undid, and returns their videos.
+pub async fn remember_disliked(db: &PgPool) -> Result<Vec<String>> {
+    let counted: Vec<(i64, i64, i64)> = sqlx::query_as(
+        "SELECT segment_id, count(*) AS skipped, count(*) FILTER (WHERE undone) AS undone
+         FROM (SELECT e.segment_id, bool_or(e.kind = 'undo') AS undone
+             FROM viewer_events e JOIN segments s ON s.id = e.segment_id
+             WHERE NOT s.disliked AND e.kind IN ('auto_skip', 'undo')
+             GROUP BY e.segment_id, e.client_id
+             HAVING bool_or(e.kind = 'auto_skip')) people
+         GROUP BY segment_id",
+    )
+    .fetch_all(db)
+    .await?;
+    let disliked: Vec<i64> = counted
+        .into_iter()
+        .filter(|&(_, skipped, undone)| rules::disliked(skipped, undone))
+        .map(|(id, ..)| id)
+        .collect();
+    Ok(sqlx::query_scalar(
+        "UPDATE segments s SET disliked = true FROM analyses a
+         WHERE s.id = ANY($1) AND a.id = s.analysis_id RETURNING a.video_id",
+    )
+    .bind(&disliked)
+    .fetch_all(db)
     .await?)
 }
 
@@ -566,7 +657,7 @@ pub async fn tidy(db: &PgPool) -> Result<()> {
     .bind(MAX_ATTEMPTS)
     .execute(db)
     .await?;
-    for table in ["viewer_events", "found_pauses"] {
+    for table in ["viewer_events", "found_pauses", "reports"] {
         let old = format!("DELETE FROM {table} WHERE created_at < now() - interval '90 days'");
         sqlx::query(sqlx::AssertSqlSafe(old)).execute(db).await?;
     }

@@ -1,0 +1,326 @@
+---
+/** The extension's logo under a made-up video page, working as it does on YouTube. Sends nothing.
+    Plays by itself until someone uses it. */
+
+/** The same words as in extension/lib/flag.ts. */
+const problems = ['Skipped something good', 'Missed a pause', 'Skip started or ended wrong'];
+---
+
+<figure class="demo">
+  <div class="page">
+    <div class="video" aria-hidden="true">
+      <span class="skipped">Skipped 20s <b>Undo</b></span>
+      <span class="bar"><i></i><i></i><i></i></span>
+    </div>
+    <div class="title" aria-hidden="true"></div>
+    <div class="row">
+      <span class="avatar" aria-hidden="true"></span>
+      <span class="name" aria-hidden="true"></span>
+      <div class="report">
+        <button type="button" class="logo" aria-label="Report a problem with Juicer Skipper (demo)" aria-expanded="true">
+          <svg viewBox="15 14 100 100" aria-hidden="true">
+            <path d="M24 34v60l40-30z" fill="var(--button)" />
+            <path d="M66 34v60l40-30z" fill="var(--red)" />
+          </svg>
+        </button>
+        <div class="list" role="group" aria-label="What did Juicer Skipper get wrong?">
+          <div data-ask>
+            <p>What did Juicer Skipper get wrong?</p>
+            {problems.map((problem) => <button type="button">{problem}</button>)}
+          </div>
+          <p role="status" hidden></p>
+        </div>
+      </div>
+      <span class="like" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M3 11h4v9H3zM9 20V10.5L13 3c1.7 0 2.6 1.4 2.2 3L14.5 9H19c1.5 0 2.4 1.3 2 2.7l-1.9 6.6A2.3 2.3 0 0 1 17 20z" /></svg>
+      </span>
+      <span class="round" aria-hidden="true"></span>
+      <span class="round" aria-hidden="true"></span>
+    </div>
+    <div class="about" aria-hidden="true"><i></i><i></i><i></i></div>
+    <svg class="pointer" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 2v17l4.6-4.2 3 6.7 3-1.3-3-6.6H17z" /></svg>
+  </div>
+  <figcaption hidden>Try it. Nothing is sent from here. <button type="button" data-play>Play</button></figcaption>
+</figure>
+
+<script>
+  /** How long one showing takes, and when its video reaches the pause. */
+  const LOOP_MS = 8600;
+  const SKIP_MS = 1600;
+
+  for (const demo of document.querySelectorAll<HTMLElement>('.demo')) {
+    const find = <T extends HTMLElement>(selector: string) => demo.querySelector<T>(selector)!;
+    const logo = find('.logo');
+    const list = find('.list');
+    const ask = find('[data-ask]');
+    const status = find('[role=status]');
+    const page = find('.page');
+    const chip = find('.skipped');
+    const pointer = find('.pointer');
+    const play = find('[data-play]');
+    const answer = ask.querySelector('button')!;
+    const still = matchMedia('(prefers-reduced-motion: reduce)');
+    let timer = 0;
+
+    function show(open: boolean) {
+      clearTimeout(timer);
+      list.hidden = !open;
+      list.style.minWidth = '';
+      ask.hidden = false;
+      status.hidden = true;
+      status.textContent = '';
+      logo.setAttribute('aria-expanded', String(open));
+    }
+    function thank() {
+      // So the box stays under the logo.
+      list.style.minWidth = `${list.offsetWidth}px`;
+      ask.hidden = true;
+      status.hidden = false;
+      status.textContent = 'Reported. Thanks!';
+    }
+    logo.addEventListener('click', () => {
+      show(list.hidden);
+      if (!list.hidden) answer.focus({ preventScroll: true });
+    });
+    ask.addEventListener('click', (event) => {
+      if (!(event.target as HTMLElement).closest('button')) return;
+      logo.focus({ preventScroll: true });
+      thank();
+      timer = window.setTimeout(() => show(false), 3000);
+    });
+    find('.report').addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || list.hidden) return;
+      show(false);
+      logo.focus({ preventScroll: true });
+    });
+
+    const video = find('.bar i').animate(
+      [
+        { width: '26%' },
+        { width: '30%', offset: SKIP_MS / LOOP_MS },
+        { width: '46%', offset: SKIP_MS / LOOP_MS },
+        { width: '63%' },
+      ],
+      LOOP_MS,
+    );
+    video.cancel();
+
+    function pointAt(target: HTMLElement) {
+      const from = page.getBoundingClientRect();
+      const to = target.getBoundingClientRect();
+      const x = to.left - from.left + Math.min(to.width / 2, 90);
+      pointer.style.translate = `${x}px ${to.top - from.top + to.height / 2}px`;
+      pointer.classList.add('on');
+    }
+    function press(target: HTMLElement) {
+      for (const element of [pointer, target === logo ? logo : null])
+        element?.animate({ scale: [1, 0.82, 1] }, { duration: 260, easing: 'ease-out' });
+    }
+    /** What happens in one showing, by the time it happens. */
+    const steps: [number, () => void][] = [
+      [0, () => {
+        show(false);
+        chip.hidden = true;
+        video.currentTime = 0;
+        video.play();
+      }],
+      [SKIP_MS, () => (chip.hidden = false)],
+      [2300, () => pointAt(logo)],
+      [3100, () => { press(logo); show(true); }],
+      [3900, () => pointAt(answer)],
+      [4550, () => answer.classList.add('over')],
+      [5000, () => press(answer)],
+      [5200, () => { answer.classList.remove('over'); thank(); }],
+      [5700, () => pointer.classList.remove('on')],
+      [7400, () => show(false)],
+    ];
+
+    let wanted = !still.matches;
+    let visible = false;
+    let hovered = false;
+    let playing = false;
+    let next = 0;
+
+    function run(index: number) {
+      const [at, act] = steps[index]!;
+      act();
+      const then = steps[index + 1]?.[0] ?? LOOP_MS;
+      next = window.setTimeout(() => run((index + 1) % steps.length), then - at);
+    }
+    function update() {
+      play.textContent = wanted ? 'Pause' : 'Play';
+      const now = wanted && visible && !hovered;
+      if (now === playing) return;
+      playing = now;
+      // Only answers someone gave themselves are read out.
+      status.setAttribute('aria-live', playing ? 'off' : 'polite');
+      if (playing) return run(0);
+      clearTimeout(next);
+      video.pause();
+      pointer.classList.remove('on');
+      answer.classList.remove('over');
+      chip.hidden = false;
+      show(!list.hidden);
+    }
+    /** Someone is using it, so it stays theirs until they press Play. */
+    function take() {
+      wanted = false;
+      update();
+    }
+    page.addEventListener('pointerdown', take);
+    page.addEventListener('focusin', take);
+    page.addEventListener('pointerenter', (event) => {
+      if (event.pointerType !== 'mouse') return;
+      hovered = true;
+      update();
+    });
+    page.addEventListener('pointerleave', () => {
+      hovered = false;
+      update();
+    });
+    play.addEventListener('click', () => {
+      wanted = !wanted;
+      update();
+    });
+    still.addEventListener('change', () => still.matches && take());
+    new IntersectionObserver(([entry]) => {
+      visible = entry!.isIntersecting;
+      update();
+    }, { threshold: 0.6 }).observe(page);
+    update();
+    find('figcaption').hidden = false;
+  }
+</script>
+
+<style>
+  .demo {
+    --chip: color-mix(in srgb, var(--text) 8%, transparent);
+    --chip-hover: color-mix(in srgb, var(--text) 16%, transparent);
+    width: 100%;
+    max-width: 560px;
+  }
+  [hidden] { display: none !important; }
+  .page {
+    position: relative;
+    padding: 14px;
+    border: 1px solid var(--rule);
+    border-radius: 16px;
+    background: var(--panel);
+  }
+
+  .video { position: relative; height: clamp(150px, 24vw, 210px); border-radius: 10px; background: var(--fill); overflow: hidden; }
+  .skipped {
+    position: absolute;
+    right: 12px;
+    bottom: 28px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 5px 5px 5px 12px;
+    border-radius: 10px;
+    background: rgb(15 15 15 / 0.88);
+    color: #fff;
+    font-size: 13px;
+    line-height: 24px;
+  }
+  .skipped, .list { animation: pop 0.2s ease-out; }
+  .list { transform-origin: 50% 0; }
+  @keyframes pop { from { opacity: 0; scale: 0.92; } }
+  .skipped b { padding: 0 12px; border-radius: 6px; background: var(--pink); color: #0f0f0f; }
+  .bar { position: absolute; left: 12px; right: 12px; bottom: 12px; height: 6px; border-radius: 3px; background: #fff5; overflow: hidden; }
+  .bar i { position: absolute; top: 0; bottom: 0; left: 0; width: 46%; background: var(--red); }
+  .bar i + i { left: 30%; width: 16%; background: var(--pink); }
+  .bar i + i + i { left: 70%; width: 9%; }
+
+  .title { width: 62%; height: 14px; margin: 16px 0 14px; border-radius: 7px; background: var(--chip-hover); }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .avatar { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--chip-hover); }
+  .name { flex: 0 1 90px; height: 12px; margin-right: auto; border-radius: 6px; background: var(--chip); }
+  .like, .round, .logo {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 20px;
+    background: var(--chip);
+  }
+  .like { width: 76px; }
+  .like svg { width: 22px; fill: none; stroke: var(--text); stroke-width: 1.6; stroke-linejoin: round; }
+  .about { display: grid; align-content: start; gap: 12px; height: 178px; margin-top: 14px; padding: 16px; border-radius: 12px; background: var(--chip); }
+  .about i { width: 34%; height: 10px; border-radius: 5px; background: var(--chip); }
+  .about i + i { width: 88%; }
+  .about i + i + i { width: 70%; }
+
+  .report { position: relative; flex: none; }
+  .logo { padding: 0; border: 0; cursor: pointer; transition: background 0.15s; }
+  .logo:is(:hover, [aria-expanded='true']) { background: var(--chip-hover); }
+  .logo svg { width: 28px; height: 28px; }
+  .list {
+    position: absolute;
+    top: calc(100% + 8px);
+    /* Starts under the logo where that fits, as on YouTube. */
+    right: calc(-1 * (76px + 2 * 40px + 3 * 8px));
+    z-index: 1;
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    background: var(--panel);
+    box-shadow: 0 4px 24px rgb(0 0 0 / 0.2);
+    font-size: 14px;
+    line-height: 20px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .list p { padding: 12px 16px; font-weight: 600; }
+  .list button {
+    display: block;
+    width: 100%;
+    min-height: 42px;
+    padding: 0 16px;
+    border: 0;
+    border-top: 1px solid var(--rule);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .list button:is(:hover, :focus-visible, .over) { outline: 0; background: var(--pink); color: var(--on-pink); }
+
+  .pointer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 2;
+    width: 26px;
+    fill: #fff;
+    stroke: #0f0f0f;
+    stroke-width: 1.6;
+    stroke-linejoin: round;
+    /* Where it comes from and goes back to. */
+    translate: 60px 330px;
+    transform-origin: 0 0;
+    opacity: 0;
+    transition: translate 0.65s ease-in-out, opacity 0.25s;
+    pointer-events: none;
+  }
+  .pointer.on { opacity: 1; }
+
+  figcaption { margin-top: 12px; font-size: 15px; }
+  figcaption button {
+    padding: 4px 6px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    cursor: pointer;
+  }
+  figcaption button:hover { color: var(--link-hover); }
+  @media (prefers-reduced-motion: reduce) { .skipped, .list { animation: none; } }
+  @media (max-width: 480px) { .round:last-child { display: none; } .list { right: calc(-1 * (76px + 40px + 2 * 8px)); } }
+  @media (max-width: 374px) { .list { width: 240px; white-space: normal; } }
+</style>

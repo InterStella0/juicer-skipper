@@ -1,22 +1,50 @@
 ---
 import Page from '../layouts/Page.astro';
+import ReportDemo from '../components/ReportDemo.astro';
 import { repo } from '../site';
 const email = import.meta.env.PUBLIC_CONTACT_EMAIL;
 ---
 
 <Page
   title="Support and removal requests for Juicer Skipper"
-  description="Report a wrong skip, or ask for something to be removed."
+  description="Report a wrong skip from YouTube, or ask for something to be removed."
 >
-  <article class="article">
-    <h1>Support</h1>
-    <h2>Report a problem</h2>
-    <p>Open an issue on <a href={`${repo}/issues`}>GitHub</a>. For a wrong skip, include the video’s link and the time.</p>
-    <h2>Removals</h2>
-    <p>If it’s your video, channel or voice, tell us what to remove.
-      {email
-        ? <Fragment> Write to <a href={`mailto:${email}`}>{email}</a>.</Fragment>
-        : <Fragment> Open an issue on <a href={`${repo}/issues`}>GitHub</a>. Issues are public.</Fragment>}
-    </p>
-  </article>
+  <section class="top"><h1>Support</h1></section>
+  <section class="columns">
+    <div>
+      <h2>Report a problem</h2>
+      <p>Press the extension’s logo under the video on YouTube, then pick what’s wrong. It sends the video, the time and your answer.</p>
+      <ReportDemo />
+      <p class="small">You need the extension. The logo is on videos it works with: xQc’s channels, with “React” in the title.</p>
+    </div>
+    <div>
+      <h2>Removals</h2>
+      <p>If it’s your video, channel or voice, tell us what to remove.
+        {email
+          ? <Fragment> Write to <a href={`mailto:${email}`}>{email}</a>.</Fragment>
+          : <Fragment> Open an issue on <a href={`${repo}/issues`}>GitHub</a>. Issues are public.</Fragment>}
+      </p>
+    </div>
+  </section>
 </Page>
+
+<style>
+  .columns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 56px 64px;
+    padding: clamp(56px, 7vw, 88px) var(--gutter) clamp(72px, 9vw, 120px);
+    background: var(--panel);
+  }
+  .columns > div {
+    display: flex;
+    flex: 1 1 min(400px, 100%);
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+    padding-top: 24px;
+    border-top: 3px solid var(--line);
+  }
+  p { max-width: 44ch; font-size: 19px; }
+  .small { font-size: 15px; }
+</style>

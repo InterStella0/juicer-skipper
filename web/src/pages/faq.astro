@@ -8,23 +8,57 @@ const listed = stores.chrome || stores.firefox;
   title="Questions about Juicer Skipper"
   description="Which videos work, why some have no skips, and how to undo one."
 >
-  <article class="article">
+  <section class="top">
     <h1>Questions</h1>
-    <h2>Which videos work?</h2>
-    <p>Videos on xQc’s channels with “React” in the title.</p>
-    <h2>Why are there no skips?</h2>
-    <p>The video may still be in the queue. Skips appear when it’s ready, usually within minutes. Some videos have no pauses.</p>
-    <h2>It skipped something I wanted</h2>
-    <p>Press Undo, or drag back. It won’t skip that part again while the video is open.</p>
-    <h2>Can it ask first?</h2>
-    <p>Yes. Pick “Ask me” in the menu, and every pause gets a Skip button instead.</p>
-    <h2>Can it skip all his talking?</h2>
-    <p>Yes. Turn on “Skip talking over the video” in the menu. You’ll miss some of the video.</p>
-    <h2>Other streamers?</h2>
-    <p>Not yet.</p>
-    <h2>Does it block ads?</h2>
-    <p>No.</p>
-    <h2>Is it free?</h2>
-    <p>Yes, and open source.{!listed && ' It isn’t in the browser stores yet.'}</p>
-  </article>
+  </section>
+  <section class="rows">
+    <div>
+      <h2>Which videos work?</h2>
+      <div>
+        <p>Videos on xQc’s channels with “React” in the title.</p>
+      </div>
+    </div>
+    <div>
+      <h2>Why are there no skips?</h2>
+      <div>
+        <p>The video may still be in the queue. Skips appear when it’s ready, usually within minutes. Some videos have no pauses.</p>
+      </div>
+    </div>
+    <div>
+      <h2>It skipped something I wanted</h2>
+      <div>
+        <p>Press Undo, or drag back. It won’t skip that part again while the video is open. To tell us it’s wrong, press the extension’s logo under the video.</p>
+      </div>
+    </div>
+    <div>
+      <h2>Can it ask first?</h2>
+      <div>
+        <p>Yes. Pick “Ask me” in the menu, and every pause gets a Skip button instead.</p>
+      </div>
+    </div>
+    <div>
+      <h2>Can it skip all his talking?</h2>
+      <div>
+        <p>Yes. Turn on “Skip talking over the video” in the menu. You’ll miss some of the video.</p>
+      </div>
+    </div>
+    <div>
+      <h2>Other streamers?</h2>
+      <div>
+        <p>Not yet.</p>
+      </div>
+    </div>
+    <div>
+      <h2>Does it block ads?</h2>
+      <div>
+        <p>No.</p>
+      </div>
+    </div>
+    <div>
+      <h2>Is it free?</h2>
+      <div>
+        <p>Yes, and open source.{!listed && ' It isn’t in the browser stores yet.'}</p>
+      </div>
+    </div>
+  </section>
 </Page>

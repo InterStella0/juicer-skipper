@@ -1,54 +1,63 @@
 @import '@fontsource/poppins/latin-400.css';
 @import '@fontsource/poppins/latin-600.css';
+@import '@fontsource/poppins/latin-700.css';
 
+/* The website's colours: web/src/styles/global.css */
 :root {
-  --pink: #cca3a2;
   color-scheme: light dark;
-  --hero: var(--pink);
-  --title: #2a1038;
-  --bg: #fff;
-  --text: #2a1038;
+  --pink: #ffcccb;
+  --red: #f03;
+  --plum: #2a1038;
+  --page: var(--pink);
+  --panel: #fff;
+  --text: var(--plum);
   --muted: #62506d;
-  --line: #2a1038;
-  --fill: #2a1038;
-  --on-fill: #fff;
-  --link: #c9184f;
+  --line: var(--plum);
+  --rule: #ecd3d6;
+  --button: var(--plum);
+  --on-button: #fff;
+  --button-hover: #4a2160;
+  --logo: var(--plum);
+  --on-logo: var(--pink);
 }
 /* Neutral like YouTube's own dark theme; pink only for things to press or notice. */
 @media (prefers-color-scheme: dark) {
   :root {
-    --hero: #0f0f0f;
-    --title: #f1f1f1;
-    --bg: #1c1c1c;
+    --page: #0f0f0f;
+    --panel: #1a1a1a;
     --text: #f1f1f1;
     --muted: #aaa;
-    --line: #3f3f3f;
-    --fill: #f0b6b5;
-    --on-fill: #0f0f0f;
-    --link: #f0b6b5;
+    --line: #8f8f8f;
+    --rule: #3a3a3a;
+    --button: var(--pink);
+    --on-button: #0f0f0f;
+    --button-hover: #ffe3e2;
+    --logo: var(--pink);
+    --on-logo: var(--plum);
   }
 }
 * { box-sizing: border-box; }
 body {
   margin: 0;
-  background: var(--bg);
+  background: var(--page);
   color: var(--text);
   font: 400 14px/1.5 Poppins, sans-serif;
 }
-h1, h2 { margin: 0; font-weight: 600; line-height: 1.2; }
+h1, h2 { margin: 0; font-weight: 700; line-height: 1.12; letter-spacing: -0.035em; }
 p { margin: 0; }
-a { color: var(--link); }
+a { color: var(--text); text-underline-offset: 4px; }
 button {
-  min-height: 44px;
-  padding: 0 20px;
-  border: 2px solid var(--line);
-  border-radius: 6px;
-  background: var(--bg);
+  min-height: 50px;
+  padding: 0 24px;
+  border: 2px solid var(--button);
+  border-radius: 10px;
+  background: none;
   color: var(--text);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
 }
-button[data-main] { background: var(--fill); color: var(--on-fill); }
-input { accent-color: var(--link); }
-:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+button:hover { background: color-mix(in srgb, var(--button) 12%, transparent); }
+input { accent-color: var(--button); }
+:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+.logo { display: flex; align-items: center; gap: 10px; font-weight: 600; }

@@ -113,6 +113,7 @@ It shares your home's address. If YouTube refuses it, people there may have to s
 | Stop all analysis | Set `ANALYSIS_PAUSED=true` and redeploy |
 | Back up | Include the `juicer_skipper` database in the server's PostgreSQL backups. A replica is not a backup |
 | Spots viewers skip that we missed | `curl -H "Authorization: Bearer $ADMIN_TOKEN" https://DOMAIN/admin/missed` |
+| Problems viewers flagged | `curl -H "Authorization: Bearer $ADMIN_TOKEN" https://DOMAIN/admin/reports` |
 | Hide a wrong skip | `curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" --json '"rejected"' https://DOMAIN/admin/segments/ID/review` |
 | Analyse a video again | `curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" https://DOMAIN/admin/videos/ID/reanalyse` |
 | Health check for monitoring | `https://DOMAIN/healthz` |
