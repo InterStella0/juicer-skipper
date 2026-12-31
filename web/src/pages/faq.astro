@@ -26,7 +26,10 @@ const listed = stores.chrome || stores.firefox;
         <p>xQc’s, and fan channels that upload his reactions:</p>
         <ul class="channels">
           {channels.map(({ handle, name }) => (
-            <li><a href={`https://www.youtube.com/${handle}`}>{name}</a> <span>{handle}</span></li>
+            <li>
+              <img src={`/channels/${handle.slice(1)}.webp`} alt="" width="44" height="44" loading="lazy" />
+              <div><a href={`https://www.youtube.com/${handle}`}>{name}</a> <span>{handle}</span></div>
+            </li>
           ))}
         </ul>
         <p>The extension does nothing on other channels, and never sends their videos to our server.</p>
@@ -85,6 +88,8 @@ const listed = stores.chrome || stores.firefox;
     padding: 0;
     list-style: none;
   }
-  .channels li { min-width: 0; }
+  .channels li { display: flex; align-items: center; gap: 14px; min-width: 0; }
+  .channels li div { min-width: 0; line-height: 1.4; }
+  .channels img { flex: none; border-radius: 50%; }
   .channels span { display: block; font-size: 15px; overflow-wrap: anywhere; }
 </style>
