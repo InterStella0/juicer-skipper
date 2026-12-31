@@ -120,6 +120,7 @@ test('asks at every pause when set to ask', async () => {
   const popup = await context.newPage();
   await popup.goto(`chrome-extension://${id}/popup.html`);
   await expect(popup.getByRole('radio', { name: 'Auto' })).toBeChecked();
+  await expect(popup.getByRole('link', { name: 'juicer.queeniemella.cc' })).toHaveAttribute('href', 'https://juicer.queeniemella.cc/');
   await popup.getByRole('radio', { name: 'Ask me' }).check();
   await popup.reload();
   await expect(popup.getByRole('radio', { name: 'Ask me' })).toBeChecked();

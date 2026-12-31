@@ -73,12 +73,12 @@ const listed = stores.chrome || stores.firefox;
       </div>
       <div>
         <dt>He talks over the video</dt>
-        <dd class="strip" aria-hidden="true"><i class="red"></i><i class="wide"><em>Skip</em></i><i></i></dd>
+        <dd class="strip" aria-hidden="true"><i class="red"></i><i class="wide purple"><em>Skip</em></i><i></i></dd>
         <dd>You get a Skip button. It can skip these too, if you turn that on.</dd>
       </div>
       <div>
         <dt>Not sure</dt>
-        <dd class="strip" aria-hidden="true"><i class="red"></i><i class="wide"><em>Skip</em></i><i></i></dd>
+        <dd class="strip" aria-hidden="true"><i class="red"></i><i class="wide faded"><em>Skip</em></i><i></i></dd>
         <dd>You get a Skip button.</dd>
       </div>
       <div>
@@ -92,7 +92,7 @@ const listed = stores.chrome || stores.firefox;
   <section class="wrong">
     <div>
       <h2>Got one wrong?</h2>
-      <p>Press the logo under the video and pick what went wrong. It sends the video, the time and your answer.</p>
+      <p>Press the logo under the video and pick what went wrong. When three people say the same, <a href="/how-it-works/#wrong">it changes for everyone</a>. It sends the video, the time and your answer.</p>
     </div>
     <ReportDemo />
   </section>
@@ -169,6 +169,9 @@ const listed = stores.chrome || stores.firefox;
   /* Overlaps by a pixel, so no line shows between two red parts. */
   .strip .red { margin-right: -1px; background: var(--red); }
   .strip .pink { background: var(--pink); }
+  /* As on YouTube's progress bar (the extension's youtube.content/style.css). */
+  .strip .purple { background: #b48cd0; }
+  .strip .faded { background: rgb(255 204 203 / 0.6); }
   .strip svg { fill: var(--plum); }
   .strip em {
     padding: 0 14px;
