@@ -48,6 +48,10 @@ async fn health(app: Data<&App>) -> StatusCode {
 }
 
 async fn update_leads(app: &App) -> Result<()> {
+    // Before tidying deletes the events this is counted from.
+    for video in db::remember_disliked(&app.db).await? {
+        app.cache.forget(&video).await;
+    }
     db::tidy(&app.db).await?;
     for video in db::videos_with_new_events(&app.db).await? {
         let skips = db::spans(&app.db, &video, "manual_skip").await?;

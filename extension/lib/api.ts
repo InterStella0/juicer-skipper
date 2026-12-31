@@ -1,5 +1,5 @@
 import type { Pause } from './detect';
-import type { Channel, Message, VideoSegments, ViewerEvent } from './types';
+import type { Channel, Message, Report, VideoSegments, ViewerEvent } from './types';
 
 async function ask<T>(message: Message): Promise<T> {
   const reply = await browser.runtime.sendMessage(message);
@@ -15,4 +15,5 @@ export const api = {
     ask<boolean>({ type: 'events', videoId, events }),
   pauses: (videoId: string, durationMs: number, pauses: Pause[]) =>
     ask<boolean>({ type: 'pauses', videoId, durationMs, pauses }),
+  report: (videoId: string, report: Report) => ask<boolean>({ type: 'report', videoId, report }),
 };

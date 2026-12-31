@@ -1,12 +1,12 @@
 <!doctype html>
 <!-- A stand-in for YouTube's watch page, with only the parts the extension reads. -->
 <title>Watch</title>
-<style>#movie_player { position: relative; width: 800px; height: 450px; background: #222 } .ytp-progress-bar { position: absolute; bottom: 20px; left: 0; right: 0; height: 6px; display: flex; gap: 2px } .ytp-progress-list { flex: 1; background: #777 }</style>
+<style>#movie_player { position: relative; width: 800px; height: 450px; background: #222 } .ytp-progress-bar { position: absolute; bottom: 20px; left: 0; right: 0; height: 6px; display: flex; gap: 2px } .ytp-progress-list { flex: 1; background: #777 } #actions { display: flex; align-items: center; width: 560px } ytd-menu-renderer { display: flex; flex: 1; justify-content: end; height: 40px; overflow: hidden }</style>
 <ytd-watch-flexy>
   <div id="movie_player"><video class="html5-main-video" muted></video>
     <!-- One list per chapter, as on YouTube. -->
     <div class="ytp-progress-bar"><div class="ytp-progress-list"></div><div class="ytp-progress-list"></div></div></div>
-  <ytd-watch-metadata><h1>Test | xQc Reacts</h1><div id="owner"><a href="/@xQcOW">xQc</a></div></ytd-watch-metadata>
+  <ytd-watch-metadata><h1>Test | xQc Reacts</h1><div id="owner"><a href="/@xQcOW">xQc</a></div><div id="actions"><ytd-menu-renderer><button>Like</button></ytd-menu-renderer></div></ytd-watch-metadata>
 </ytd-watch-flexy>
 <script>
   const params = new URLSearchParams(location.search);

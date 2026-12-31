@@ -5,11 +5,9 @@ import { name, repo } from '../site';
 interface Props {
   title: string;
   description: string;
-  /** Colour behind the navigation. */
-  tone?: 'pink' | 'plain';
   schema?: object;
 }
-const { title, description, tone = 'plain', schema } = Astro.props;
+const { title, description, schema } = Astro.props;
 const url = new URL(Astro.url.pathname, Astro.site);
 const image = new URL('/social.png', Astro.site);
 const links = [
@@ -29,7 +27,7 @@ const links = [
     <link rel="canonical" href={url} />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="sitemap" href="/sitemap-index.xml" />
-    <meta name="theme-color" content="#cca3a2" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#ffcccb" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#0f0f0f" media="(prefers-color-scheme: dark)" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={name} />
@@ -43,8 +41,15 @@ const links = [
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    <header class:list={tone}>
-      <a class="brand" href="/"><img src="/icon.svg" alt="" width="32" height="32" />{name}</a>
+    <header>
+      <a class="brand" href="/">
+        <svg width="34" height="34" viewBox="0 0 128 128" aria-hidden="true">
+          <rect width="128" height="128" rx="26" fill="var(--logo)" />
+          <path d="M24 34v60l40-30z" fill="var(--on-logo)" />
+          <path d="M66 34v60l40-30z" fill="var(--red)" />
+        </svg>
+        {name}
+      </a>
       <nav aria-label="Main">
         {links.map(([href, label]) => (
           <a href={href} aria-current={Astro.url.pathname === href ? 'page' : undefined}>{label}</a>
@@ -53,11 +58,22 @@ const links = [
     </header>
     <main id="main"><slot /></main>
     <footer>
-      <p>Unofficial. Not affiliated with xQc, YouTube or Google.</p>
-      <ul>
-        <li><a href="/support/">Support and removals</a></li>
-        <li><a href={repo}>Source code</a></li>
-      </ul>
+      <div>
+        <a class="pill" href={repo} aria-label="InterStella0 on GitHub, source code">
+          <svg width="24" height="24" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z" />
+          </svg>
+          InterStella0
+        </a>
+      </div>
+      <p>
+        <span>Open source under <a href={`${repo}/blob/HEAD/LICENSE`}>AGPL-3.0</a></span>
+        <img src="/xqcl.png" alt="xQcL emote" width="29" height="36" />
+        <span>Not affiliated with xQc, YouTube or Google</span>
+      </p>
+      <div>
+        <a class="pill" href="/support/" aria-current={Astro.url.pathname === '/support/' ? 'page' : undefined}>Support and removals</a>
+      </div>
     </footer>
   </body>
 </html>
@@ -71,23 +87,38 @@ const links = [
     gap: 8px 32px;
     padding: 20px var(--gutter);
   }
-  header.pink { background: var(--hero); }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; }
-  .pink .brand img { border-radius: 7px; outline: 2px solid var(--line); }
-  nav { display: flex; gap: 24px; }
-  header a { color: inherit; text-decoration: none; padding-block: 8px; }
-  nav a:hover, nav a[aria-current] { text-decoration: underline; text-decoration-thickness: 2px; }
+  header a { display: flex; align-items: center; min-height: 44px; text-decoration: none; }
+  .brand { gap: 10px; font-weight: 600; }
+  nav { display: flex; flex-wrap: wrap; gap: 0 28px; }
+  nav a:hover { text-decoration: underline; }
+  nav a[aria-current] { font-weight: 600; text-decoration: underline; text-decoration-thickness: 3px; }
   footer {
     display: flex;
     flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 20px 48px;
-    padding: 44px var(--gutter);
+    align-items: center;
+    justify-content: center;
+    gap: 14px 32px;
+    padding: 36px var(--gutter);
     background: var(--footer);
     color: var(--on-footer);
     font-size: 15px;
   }
-  footer p { max-width: 52ch; }
-  footer ul { display: grid; gap: 6px; padding: 0; list-style: none; }
-  footer a { color: var(--pink); }
+  footer a, footer a:hover { color: var(--pink); }
+  footer :focus-visible { outline-color: var(--pink); }
+  footer > div { display: flex; flex: 1 1 170px; }
+  footer > div:last-child { justify-content: flex-end; }
+  footer p { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 12px; }
+  footer p a { display: inline-block; padding: 10px 0; }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 46px;
+    padding: 0 20px;
+    border: 2px solid var(--pink);
+    border-radius: 999px;
+    text-decoration: none;
+  }
+  footer .pill:hover { background: var(--pink); color: var(--plum); }
+  .pill[aria-current] { font-weight: 600; }
 </style>

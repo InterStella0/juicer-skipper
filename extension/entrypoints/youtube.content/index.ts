@@ -1,5 +1,6 @@
 import './style.css';
 import { api } from '@/lib/api';
+import { Flag, type Send } from '@/lib/flag';
 import { Session } from '@/lib/session';
 import { settings } from '@/lib/settings';
 import type { VideoSegments } from '@/lib/types';
@@ -19,6 +20,7 @@ export default defineContentScript({
       /** The full analysis is missing, so looking for pauses here helps. */
       incomplete?: boolean;
       watcher?: Watcher;
+      flag?: Flag;
     }
     let current: Current | null = null;
 
@@ -51,6 +53,24 @@ export default defineContentScript({
       }
     }
 
+    /** Notes the place in the video, for a report about it. */
+    function beginReport(): Send | null {
+      const element = youtube.videoElement();
+      if (!current || !element || !Number.isFinite(element.duration) || youtube.adShowing()) return null;
+      const { videoId, session } = current;
+      const durationMs = Math.round(element.duration * 1000);
+      const atMs = Math.min(durationMs, Math.round(element.currentTime * 1000));
+      const segmentId = session?.segmentNow()?.id;
+      return (problem) =>
+        api.report(videoId, {
+          problem,
+          atMs,
+          durationMs,
+          // A missed pause is not about a skip we know.
+          ...(problem !== 'missed_pause' && segmentId !== undefined && { segmentId }),
+        });
+    }
+
     async function noteStatus({ status, partial }: VideoSegments, signal: AbortSignal) {
       const { findPauses } = await settings.getValue();
       if (signal.aborted || !current) return;
@@ -63,6 +83,8 @@ export default defineContentScript({
       if (!(await isSupported(videoId, signal)) || signal.aborted) return;
       let found = await api.segments(videoId);
       await noteStatus(found, signal);
+      if (signal.aborted || !current) return;
+      if (found.status === 'ready' || youtube.isReaction()) current.flag = new Flag(beginReport);
       if (found.status === 'unknown' || found.partial) await api.request(videoId);
       for (const seconds of POLL_SECONDS) {
         if (!['unknown', 'queued', 'running'].includes(found.status)) break;
@@ -84,6 +106,7 @@ export default defineContentScript({
       current?.stop.abort();
       current?.session?.destroy();
       current?.watcher?.destroy();
+      current?.flag?.destroy();
       current = videoId ? { videoId, stop: new AbortController() } : null;
       if (current) {
         // The player works as usual when the service cannot be reached.
@@ -99,6 +122,7 @@ export default defineContentScript({
     ctx.onInvalidated(() => {
       current?.session?.destroy();
       current?.watcher?.destroy();
+      current?.flag?.destroy();
     });
     navigate();
   },

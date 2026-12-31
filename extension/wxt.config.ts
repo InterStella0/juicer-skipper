@@ -18,6 +18,7 @@ export default defineConfig({
         id: 'juicer-skipper@interstella0.github.io',
         strict_min_version: '142.0',
         // The video ID is always sent, for videos on supported channels only.
+        // Reporting a problem sends that and the time, only when the viewer picks a problem.
         // Optional: sharing skips, and sharing when the picture was frozen.
         // @ts-ignore: newer than the bundled manifest types
         data_collection_permissions: {

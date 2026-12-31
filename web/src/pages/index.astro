@@ -1,6 +1,7 @@
 ---
 import Page from '../layouts/Page.astro';
 import Reel from '../components/Reel.astro';
+import ReportDemo from '../components/ReportDemo.astro';
 import { name, repo, stores } from '../site';
 
 const description =
@@ -18,71 +19,185 @@ const schema = {
 const listed = stores.chrome || stores.firefox;
 ---
 
-<Page title="Juicer Skipper: skip the pauses in xQc reaction videos" {description} {schema} tone="pink">
+<Page title="Juicer Skipper: skip the pauses in xQc reaction videos" {description} {schema}>
   <section class="hero">
-    <h1>He yaps,<br /><span>skips.</span></h1>
-    <p>Skips the parts of xQc reaction videos where he pauses to talk. Free, for Chrome and Firefox.</p>
+    <div class="intro">
+      <h1>
+        <span>He yaps,</span>
+        <span class="skips">
+          <svg viewBox="0 0 100 64" aria-hidden="true" stroke-width="7" stroke-linejoin="round">
+            <path d="M4 4v56l42-28z" fill="var(--button)" stroke="var(--button)" />
+            <path d="M54 4v56l42-28z" fill="var(--red)" stroke="var(--red)" />
+          </svg>
+          skips.
+        </span>
+      </h1>
+      <div>
+        <p>Skips the parts of xQc reaction videos where he pauses to talk. Free, for Chrome and Firefox.</p>
+        <a class="button" href="#install">Install</a>
+      </div>
+    </div>
     <Reel />
   </section>
 
   <section class="behaviour">
     <h2>What it does</h2>
     <dl>
-      <div>
-        <dt>He pauses to talk</dt>
-        <dd>Skipped. Undo takes you back.</dd>
+      <div class="modes">
+        <dt>He pauses to give dogshit takes</dt>
+        <dd>
+          <div>
+            <span class="strip" aria-hidden="true">
+              <i class="red"></i>
+              <i class="wide pink"><svg width="30" height="19" viewBox="0 0 100 64"><path d="M4 4v56l42-28zM54 4v56l42-28z" /></svg></i>
+              <i></i>
+            </span>
+            <span><b>Auto:</b> skipped. Undo takes you back.</span>
+          </div>
+          <div>
+            <span class="strip" aria-hidden="true"><i class="red"></i><i class="wide"><em>Skip</em></i><i></i></span>
+            <span><b>Ask me:</b> you get a Skip button.</span>
+          </div>
+          <div>
+            <span class="strip" aria-hidden="true"><i class="red"></i><i class="wide red"></i><i></i></span>
+            <span><b>Off:</b> nothing. You hear every word.</span>
+          </div>
+        </dd>
       </div>
       <div>
         <dt>He talks over the video</dt>
+        <dd class="strip over" aria-hidden="true"><i class="red"></i><i class="wide red"></i><i></i></dd>
         <dd>Left alone, unless you turn it on.</dd>
       </div>
       <div>
         <dt>Not sure</dt>
+        <dd class="strip" aria-hidden="true"><i class="red"></i><i class="wide"><em>Skip</em></i><i></i></dd>
         <dd>You get a Skip button.</dd>
       </div>
       <div>
         <dt>No “React” in the title</dt>
+        <dd class="strip empty" aria-hidden="true"></dd>
         <dd>Ignored.</dd>
       </div>
     </dl>
   </section>
 
+  <section class="wrong">
+    <div>
+      <h2>Got one wrong?</h2>
+      <p>Press the logo under the video and pick what went wrong. It sends the video, the time and your answer.</p>
+    </div>
+    <ReportDemo />
+  </section>
+
   <section class="install" id="install">
-    <h2>Install</h2>
-    {listed ? (
-      <div class="actions">
-        {stores.chrome && <a class="button" href={stores.chrome}>Add to Chrome</a>}
-        {stores.firefox && <a class="button" href={stores.firefox}>Add to Firefox</a>}
-      </div>
-    ) : (
-      <>
-        <p>Not in the browser stores yet, so you build it yourself.</p>
-        <div class="actions"><a class="button" href={`${repo}#install-the-extension`}>Install steps</a></div>
-      </>
-    )}
+    <div>
+      <h2>Install</h2>
+      <p>{listed ? 'Free, from your browser’s store.' : 'Not in the browser stores yet, so you build it yourself.'}</p>
+    </div>
+    <div class="actions">
+      {stores.chrome && <a class="button" href={stores.chrome}>Add to Chrome</a>}
+      {stores.firefox && <a class="button" href={stores.firefox}>Add to Firefox</a>}
+      {!listed && <a class="button" href={`${repo}#install-the-extension`}>Install steps</a>}
+    </div>
   </section>
 </Page>
 
 <style>
-  .hero { display: grid; gap: 26px; padding-block: clamp(28px, 6vw, 80px) 56px; background: var(--hero); }
-  .hero h1 { color: var(--title); }
-  .hero h1 span { color: var(--accent); }
-  .hero > h1, .hero > p { padding-inline: var(--gutter); }
-  .hero > p { max-width: calc(58ch + 2 * var(--gutter)); font-size: 1.15rem; margin-bottom: 26px; }
-  .behaviour { display: grid; gap: 40px; padding: clamp(64px, 9vw, 120px) var(--gutter); }
-  .behaviour h2 { max-width: 18ch; }
-  .behaviour dl { display: grid; }
-  .behaviour dl div {
-    display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    gap: 6px 40px;
-    padding-block: 22px;
-    border-top: 2px solid var(--line);
+  h2 { font-size: clamp(32px, 4.2vw, 52px); line-height: 1.1; }
+
+  .hero {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(44px, 6vw, 72px);
+    padding: clamp(28px, 4vw, 52px) var(--gutter) clamp(56px, 7vw, 88px);
   }
-  dt { font-size: 1.25rem; font-weight: 600; line-height: 1.35; }
-  dd { max-width: 52ch; }
-  .install { display: grid; gap: 20px; padding: clamp(56px, 7vw, 96px) var(--gutter); background: var(--panel); }
-  .install p { max-width: 56ch; }
+  .intro { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 32px 48px; }
+  .intro h1 { font-size: clamp(60px, 13vw, 168px); }
+  .intro h1 span { display: block; }
+  .intro h1 .skips { display: flex; align-items: center; gap: 0.14em; }
+  .intro h1 svg { flex: none; width: 0.98em; height: 0.63em; margin-top: 0.1em; }
+  .intro > div {
+    display: flex;
+    flex: 0 1 350px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 24px;
+    padding-bottom: 14px;
+  }
+  .intro p { font-size: 19px; line-height: 1.55; }
+
+  .behaviour { padding: clamp(60px, 8vw, 104px) var(--gutter); background: var(--panel); }
+  .behaviour h2 { margin-bottom: 28px; }
+  dl > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px 40px;
+    padding: 26px 0;
+    border-bottom: 1px solid var(--rule);
+  }
+  dl > div:last-child { border-bottom: 0; }
+  dt { flex: 1 1 260px; font-size: 21px; font-weight: 600; line-height: 1.35; }
+  dd { flex: 1 1 280px; }
+  dl > .modes { align-items: flex-start; gap: 18px 40px; }
+  .modes dt { padding-top: 3px; }
+  .modes dd { display: flex; flex: 2 1 620px; flex-direction: column; gap: 18px; min-width: 0; }
+  .modes dd > div { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 40px; }
+  .modes dd > div > span { flex: 1 1 280px; }
+
+  /* A small timeline: played, the part in question, and the rest. */
+  .strip, .modes dd > div > .strip {
+    position: relative;
+    display: flex;
+    flex: 1 1 300px;
+    height: 36px;
+    border-radius: 8px;
+    background: var(--fill);
+    overflow: hidden;
+  }
+  .strip i { display: flex; flex: 3; align-items: center; justify-content: center; font-style: normal; }
+  .strip .wide { flex: 4; }
+  /* Overlaps by a pixel, so no line shows between two red parts. */
+  .strip .red { margin-right: -1px; background: var(--red); }
+  .strip .pink { background: var(--pink); }
+  .strip svg { fill: var(--plum); }
+  .strip em {
+    padding: 0 14px;
+    border-radius: 6px;
+    background: var(--pink);
+    color: var(--on-pink);
+    font-size: 14px;
+    font-style: normal;
+    font-weight: 600;
+    line-height: 24px;
+  }
+  .over::after { content: ''; position: absolute; left: 30%; bottom: 0; width: 40%; height: 12px; background: var(--pink); }
+  .empty { border: 2px solid var(--empty); background: none; }
+
+  .wrong {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 36px 64px;
+    padding: clamp(60px, 8vw, 104px) var(--gutter);
+  }
+  .wrong > div { flex: 1 1 300px; }
+  .wrong > :global(.demo) { flex: 1 1 min(440px, 100%); }
+  .wrong h2 { margin-bottom: 16px; }
+  .wrong p { max-width: 40ch; font-size: 19px; }
+
+  .install {
+    background: var(--panel);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 28px 48px;
+    padding: clamp(56px, 7vw, 88px) var(--gutter);
+  }
+  .install h2 { margin-bottom: 12px; }
+  .install p { font-size: 19px; }
   .actions { display: flex; flex-wrap: wrap; gap: 14px; }
-  @media (max-width: 720px) { .behaviour dl div { grid-template-columns: 1fr; } }
 </style>

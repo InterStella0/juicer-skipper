@@ -10,7 +10,7 @@
   position: absolute;
   height: 100%;
   min-width: 2px;
-  background: #cca3a2;
+  background: #ffcccb;
 }
 .juicer-skipper-button { opacity: 0.6; }
 .juicer-skipper-marker { background: #b48cd0; opacity: 0.6; }
@@ -23,22 +23,93 @@
   z-index: 70;
   display: flex;
   align-items: center;
-  padding-left: 10px;
-  border-radius: 14px;
-  background: rgb(15 15 15 / 0.8);
+  gap: 10px;
+  padding: 6px 6px 6px 12px;
+  border-radius: 10px;
+  background: rgb(15 15 15 / 0.88);
   color: #fff;
-  font: 500 12px/28px Roboto, Arial, sans-serif;
+  font: 500 13px/24px Roboto, Arial, sans-serif;
 }
 .juicer-skipper-panel button {
-  height: 28px;
-  padding: 0 10px 0 8px;
   border: 0;
-  border-radius: 14px;
-  background: none;
-  color: #cca3a2;
+  border-radius: 6px;
+  background: #ffcccb;
+  color: #0f0f0f;
   font: inherit;
   font-weight: 700;
   cursor: pointer;
 }
-.juicer-skipper-panel button:hover { text-decoration: underline; }
-.juicer-skipper-panel button:focus-visible { outline: 2px solid #fff; }
+.juicer-skipper-panel button { height: 26px; padding: 0 12px; }
+.juicer-skipper-panel button:hover { background: #ffe3e2; }
+.juicer-skipper-panel button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+/* The logo beside Like, shaped as YouTube's own buttons, and the list it opens.
+   The colours are the website's. YouTube marks its dark theme on the page itself. */
+.juicer-skipper-report,
+.juicer-skipper-holder {
+  --chip: rgb(0 0 0 / 0.05);
+  --chip-hover: rgb(0 0 0 / 0.1);
+  --mark: #2a1038;
+  --panel: #fff;
+  --text: #2a1038;
+  --rule: #ecd3d6;
+  --on-pink: #2a1038;
+}
+html[dark] .juicer-skipper-report,
+html[dark] .juicer-skipper-holder {
+  --chip: rgb(255 255 255 / 0.1);
+  --chip-hover: rgb(255 255 255 / 0.2);
+  --mark: #ffcccb;
+  --panel: #1a1a1a;
+  --text: #f1f1f1;
+  --rule: #3a3a3a;
+  --on-pink: #0f0f0f;
+}
+.juicer-skipper-report {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin: 0 8px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--chip);
+  cursor: pointer;
+}
+.juicer-skipper-report:is(:hover, [aria-expanded='true']) { background: var(--chip-hover); }
+.juicer-skipper-report:focus-visible { outline: 2px solid var(--text); }
+.juicer-skipper-report svg { width: 28px; height: 28px; fill: var(--mark); }
+.juicer-skipper-report path:last-child { fill: #f03; }
+
+.juicer-skipper-holder { position: relative; flex: none; width: 0; }
+.juicer-skipper-menu {
+  position: absolute;
+  /* Above the description, below YouTube's own menus and header. */
+  z-index: 100;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 4px 24px rgb(0 0 0 / 0.2);
+  font: 400 14px/20px Roboto, Arial, sans-serif;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.juicer-skipper-menu p { margin: 0; padding: 12px 16px; font-weight: 500; }
+.juicer-skipper-menu button {
+  display: block;
+  width: 100%;
+  min-height: 42px;
+  padding: 0 16px;
+  border: 0;
+  border-top: 1px solid var(--rule);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.juicer-skipper-menu button:is(:hover, :focus-visible) { outline: 0; background: #ffcccb; color: var(--on-pink); }

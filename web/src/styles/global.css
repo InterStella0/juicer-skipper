@@ -3,42 +3,51 @@
 @import '@fontsource/poppins/latin-700.css';
 
 :root {
-  /* #ffcccb, 20% darker. */
-  --pink: #cca3a2;
   color-scheme: light dark;
-  --hero: var(--pink);
-  --title: #2a1038;
-  --bg: #fff;
-  --text: #2a1038;
-  --muted: #62506d;
-  --line: #2a1038;
-  --fill: #2a1038;
-  --on-fill: #fff;
-  --link: #c9184f;
-  --hover: #45215a;
-  --panel: #f3ecf7;
-  --accent: var(--title);
-  --footer: #2a1038;
-  --on-footer: #e6d9ee;
-  --gutter: clamp(20px, 5vw, 72px);
+  /* The same in both themes. */
+  --pink: #ffcccb;
+  --red: #f03;
+  --plum: #2a1038;
+
+  --page: var(--pink);
+  --panel: #fff;
+  --text: var(--plum);
+  --link-hover: #6b2a86;
+  /* Solid shapes, outlines and thin rules. */
+  --fill: var(--plum);
+  --line: var(--plum);
+  --rule: #ecd3d6;
+  --empty: #d9c6d0;
+  /* Things to press. */
+  --button: var(--plum);
+  --on-button: #fff;
+  --button-hover: #4a2160;
+  --on-pink: var(--plum);
+  --footer: var(--plum);
+  --on-footer: #fff;
+  --logo: var(--plum);
+  --on-logo: var(--pink);
+  --gutter: clamp(20px, 5vw, 64px);
 }
 /* Neutral like YouTube's own dark theme; pink only for things to press or notice. */
 @media (prefers-color-scheme: dark) {
   :root {
-    --hero: #0f0f0f;
-    --title: #f1f1f1;
-    --bg: #0f0f0f;
+    --page: #0f0f0f;
+    --panel: #1a1a1a;
     --text: #f1f1f1;
-    --muted: #aaa;
-    --line: #3f3f3f;
-    --fill: #f0b6b5;
-    --on-fill: #0f0f0f;
-    --link: #f0b6b5;
-    --accent: #f0b6b5;
-    --hover: #f7cfce;
-    --panel: #181818;
-    --footer: #0f0f0f;
-    --on-footer: #aaa;
+    --link-hover: var(--pink);
+    --fill: #5c5c5c;
+    --line: #8f8f8f;
+    --rule: #3a3a3a;
+    --empty: #5c5c5c;
+    --button: var(--pink);
+    --on-button: #0f0f0f;
+    --button-hover: #ffe3e2;
+    --on-pink: #0f0f0f;
+    --footer: #303030;
+    --on-footer: #f1f1f1;
+    --logo: var(--pink);
+    --on-logo: var(--plum);
   }
 }
 
@@ -46,43 +55,57 @@
 html { scroll-behavior: smooth; }
 body {
   margin: 0;
-  background: var(--bg);
+  background: var(--page);
   color: var(--text);
-  font: 400 17px/1.65 Poppins, sans-serif;
+  font: 400 17px/1.6 Poppins, sans-serif;
 }
 h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; }
-h1, h2, h3 { line-height: 1.12; letter-spacing: -0.025em; text-wrap: balance; }
-h1 { font-size: clamp(2.6rem, 8.2vw, 6.4rem); font-weight: 700; }
-h2 { font-size: clamp(1.7rem, 3.6vw, 2.7rem); font-weight: 600; }
-h3 { font-size: 1.2rem; font-weight: 600; letter-spacing: -0.01em; }
-a { color: var(--link); text-underline-offset: 3px; }
-:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
-/* The link colour is too faint on pink. */
-:is(.pink, .hero) :focus-visible { outline-color: var(--text); }
+b { font-weight: 600; }
+h1 { font-size: clamp(48px, 10vw, 128px); font-weight: 700; line-height: 1.02; letter-spacing: -0.045em; }
+h2 { font-size: clamp(30px, 3.6vw, 44px); font-weight: 700; line-height: 1.12; letter-spacing: -0.035em; }
+a { color: var(--text); text-underline-offset: 4px; }
+a:hover { color: var(--link-hover); }
+:focus-visible { outline: 3px solid var(--text); outline-offset: 4px; }
 
 .button {
   display: inline-flex;
   align-items: center;
-  min-height: 52px;
-  padding: 0 26px;
+  justify-content: center;
+  min-height: 54px;
+  padding: 0 28px;
   border: 0;
-  border-radius: 6px;
-  background: var(--fill);
-  color: var(--on-fill);
+  border-radius: 10px;
+  background: var(--button);
+  color: var(--on-button);
   font: inherit;
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
 }
-.button:hover { background: var(--hover); }
+.button:hover { background: var(--button-hover); color: var(--on-button); }
 
 .skip-link { position: absolute; left: -999px; }
-.skip-link:focus { left: 12px; top: 12px; z-index: 9; padding: 10px 16px; background: var(--bg); }
+.skip-link:focus { left: 12px; top: 12px; z-index: 9; padding: 10px 16px; background: var(--panel); }
 
-.article { display: grid; gap: 18px; max-width: 700px; padding: 56px var(--gutter) 96px; }
-.article h1 { font-size: clamp(2.2rem, 5.4vw, 3.7rem); margin-bottom: 14px; }
-.article h2 { font-size: 1.55rem; margin-top: 26px; }
-.article ul, .article ol { display: grid; gap: 8px; padding-left: 22px; }
+/* The large title at the top of a page, with an optional line beside it. */
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px 48px;
+  padding: clamp(28px, 4vw, 52px) var(--gutter) clamp(44px, 5vw, 68px);
+}
+.top p { max-width: 320px; padding-bottom: 14px; font-size: 19px; line-height: 1.55; }
+
+/* A heading on the left and its text on the right, one per row. */
+.rows { padding: clamp(28px, 4vw, 52px) var(--gutter) clamp(48px, 6vw, 80px); background: var(--panel); }
+.rows > div { display: flex; flex-wrap: wrap; gap: 10px 56px; padding: 34px 0; border-bottom: 1px solid var(--rule); }
+.rows > div:last-child { border-bottom: 0; }
+.rows h2 { flex: 1 1 280px; font-size: 26px; font-weight: 600; line-height: 1.25; letter-spacing: -0.02em; }
+.rows > div > div { display: flex; flex: 1.6 1 440px; flex-direction: column; gap: 16px; min-width: 0; }
+.rows :is(p, ul) { max-width: 60ch; }
+.rows ul { display: flex; flex-direction: column; gap: 10px; padding-left: 22px; }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

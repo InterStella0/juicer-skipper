@@ -34,6 +34,13 @@ pub struct Votes {
     pub undone: i64,
     /// Viewers' own skips point here.
     pub lead: bool,
+    /// Enough people went back at some time, even if their events are deleted by now.
+    pub disliked: bool,
+}
+
+/// Whether enough of the people a segment was skipped for went back.
+pub fn disliked(skipped: i64, undone: i64) -> bool {
+    undone >= MIN_PEOPLE && undone as f64 >= UNDO_SHARE * skipped.max(undone) as f64
 }
 
 /// `None` hides the segment. Viewers can move a segment between skip and button,
@@ -48,8 +55,7 @@ pub fn action(paused: bool, confidence: f64, review: &str, votes: Votes) -> Opti
     if review == "approved" {
         return Some(Action::Skip);
     }
-    let disliked = votes.undone >= MIN_PEOPLE
-        && votes.undone as f64 >= UNDO_SHARE * votes.skipped.max(votes.undone) as f64;
+    let disliked = votes.disliked || disliked(votes.skipped, votes.undone);
     if confidence < OFFER {
         None
     } else if disliked {
@@ -139,6 +145,7 @@ mod tests {
         skipped: 0,
         undone: 0,
         lead: false,
+        disliked: false,
     };
 
     #[test]
@@ -158,10 +165,22 @@ mod tests {
             skipped: 6,
             undone: 3,
             lead: true,
+            disliked: false,
         };
         assert_eq!(action(true, 0.95, "none", undone), Some(Action::Button));
         assert_eq!(action(true, 0.95, "approved", undone), Some(Action::Skip));
         assert_eq!(action(true, 0.95, "rejected", NONE), None);
+        // It stays a button after the events are deleted, whatever viewers' own skips say.
+        let remembered = Votes {
+            lead: true,
+            disliked: true,
+            ..NONE
+        };
+        assert_eq!(action(true, 0.95, "none", remembered), Some(Action::Button));
+        assert_eq!(
+            action(true, 0.95, "approved", remembered),
+            Some(Action::Skip)
+        );
         // Two people are not enough, nor are a few among many.
         assert_eq!(
             action(
@@ -171,7 +190,7 @@ mod tests {
                 Votes {
                     skipped: 2,
                     undone: 2,
-                    lead: false
+                    ..NONE
                 }
             ),
             Some(Action::Skip)
@@ -184,7 +203,7 @@ mod tests {
                 Votes {
                     skipped: 100,
                     undone: 3,
-                    lead: false
+                    ..NONE
                 }
             ),
             Some(Action::Skip)

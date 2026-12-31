@@ -185,6 +185,12 @@ try:
             {"kind": "auto_skip", "fromMs": 60000, "toMs": 90000, "segmentId": first},
             {"kind": "undo", "fromMs": 60000, "toMs": 90000, "segmentId": first},
         ), 202)
+    # In "Ask me" mode nothing is skipped automatically, so going back says nothing about that.
+    redis("DEL", f"segments:1:{VIDEO}")
+    sql(f"UPDATE viewer_events SET kind = 'watched' WHERE video_id = '{VIDEO}' AND kind = 'auto_skip'")
+    check("undos count only after an automatic skip", segments()["segments"][0]["action"], "skip")
+    redis("DEL", f"segments:1:{VIDEO}")
+    sql(f"UPDATE viewer_events SET kind = 'auto_skip' WHERE video_id = '{VIDEO}' AND kind = 'watched'")
     check("backwards event", share(people[0], {"kind": "watched", "fromMs": 9, "toMs": 3}), 400)
     check("event for an unknown video", share(people[0], {"kind": "watched", "fromMs": 1, "toMs": 3}, video="nosuchvideo"), 404)
     subprocess.run(["docker", "compose", "restart", "-t", "5", "api"], cwd=ROOT, check=True, capture_output=True)
@@ -200,9 +206,28 @@ try:
     actions = {s["id"]: s["action"] for s in segments()["segments"]}
     check("three undos turn a skip into a button", actions[first], "button")
     check("three skips turn a button into a skip", actions[unsure], "skip")
+    sql(f"DELETE FROM viewer_events WHERE video_id = '{VIDEO}'")  # As after 90 days.
+    redis("DEL", f"segments:1:{VIDEO}")
+    check("it stays a button without the events", {s["id"]: s["action"] for s in segments()["segments"]}[first], "button")
     spots = [s for s in call("GET", "/admin/missed", token=ADMIN)[1] if s["videoId"] == VIDEO]
     check("missed spot is reported", [(s["startMs"], s["skippers"]) for s in spots], [(490000, 3)])
     check("but no segment is invented", len(segments()["segments"]), 3)
+
+    def flag(video=VIDEO, **changes):
+        body = {"problem": "wrong_skip", "atMs": 91000, "durationMs": 600000, "segmentId": first}
+        return call("POST", f"/v1/videos/{video}/reports", {**body, **changes})[0]
+
+    before = segments()
+    check("reports", (flag(), flag(problem="missed_pause", atMs=500000, segmentId=None)), (202, 202))
+    check("a segment that is not this video's is left out", flag(problem="bad_timing", segmentId=999999999), 202)
+    check("report after the end", flag(atMs=700000), 400)
+    check("unknown problem", flag(problem="other"), 400)
+    check("report on another channel", flag("test_others"), 404)
+    check("reports need the admin token", call("GET", "/admin/reports", token=WORKER)[0], 401)
+    flagged = [r for r in call("GET", "/admin/reports", token=ADMIN)[1] if r["videoId"] == VIDEO]
+    check("reports can be reviewed", [(r["problem"], r["segmentId"], r["startMs"], r["link"][-6:]) for r in flagged],
+          [("bad_timing", None, None, "&t=91s"), ("missed_pause", None, None, "t=500s"), ("wrong_skip", first, 60000, "&t=60s")])
+    check("reports alone change nothing", segments(), before)
 
     check("reject", call("POST", f"/admin/segments/{first}/review", "rejected", ADMIN)[0], 204)
     check("rejected is hidden at once", first in [s["id"] for s in segments()["segments"]], False)

@@ -23,6 +23,7 @@ pub fn worker_routes(token: String) -> impl Endpoint {
 pub fn admin_routes(token: String) -> impl Endpoint {
     Route::new()
         .at("/missed", poem::get(missed))
+        .at("/reports", poem::get(reports))
         .at("/segments/:id/review", post(review))
         .at("/videos/:id/reanalyse", post(reanalyse))
         .around(move |next, request| guard(next, request, token.clone()))
@@ -88,6 +89,11 @@ async fn result(app: Data<&App>, id: Path<i64>, body: Json<LeasedReport>) -> Res
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Opens a video at a certain time.
+fn link(video: &str, ms: i32) -> String {
+    format!("https://www.youtube.com/watch?v={video}&t={}s", ms / 1000)
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Missed {
@@ -104,11 +110,7 @@ struct Missed {
 async fn missed(app: Data<&App>) -> Result<Json<Vec<Missed>>> {
     let rows = db::missed_spots(&app.db).await.map_err(fail)?;
     let spots = rows.into_iter().map(|r| Missed {
-        link: format!(
-            "https://www.youtube.com/watch?v={}&t={}s",
-            r.video_id,
-            r.start_ms / 1000
-        ),
+        link: link(&r.video_id, r.start_ms),
         video_id: r.video_id,
         title: r.title,
         start_ms: r.start_ms,
@@ -117,6 +119,40 @@ async fn missed(app: Data<&App>) -> Result<Json<Vec<Missed>>> {
         viewers: r.viewers,
     });
     Ok(Json(spots.collect()))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ReportedProblem {
+    video_id: String,
+    title: Option<String>,
+    problem: String,
+    at_ms: i32,
+    /// The skip it is about, to review with its ID.
+    segment_id: Option<i64>,
+    start_ms: Option<i32>,
+    end_ms: Option<i32>,
+    review: Option<String>,
+    sent: String,
+    link: String,
+}
+
+#[handler]
+async fn reports(app: Data<&App>) -> Result<Json<Vec<ReportedProblem>>> {
+    let rows = db::reports(&app.db).await.map_err(fail)?;
+    let reports = rows.into_iter().map(|r| ReportedProblem {
+        link: link(&r.video_id, r.start_ms.unwrap_or(r.at_ms)),
+        video_id: r.video_id,
+        title: r.title,
+        problem: r.problem,
+        at_ms: r.at_ms,
+        segment_id: r.segment_id,
+        start_ms: r.start_ms,
+        end_ms: r.end_ms,
+        review: r.review,
+        sent: r.sent,
+    });
+    Ok(Json(reports.collect()))
 }
 
 #[derive(Deserialize)]

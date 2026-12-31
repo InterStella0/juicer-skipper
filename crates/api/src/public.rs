@@ -135,6 +135,30 @@ struct Events {
     events: Vec<Event>,
 }
 
+#[derive(Enum, Clone, Copy)]
+#[oai(rename_all = "snake_case")]
+enum Problem {
+    /// Skipped something worth watching.
+    WrongSkip,
+    /// He paused to talk and nothing happened.
+    MissedPause,
+    /// A skip started or ended at the wrong time.
+    BadTiming,
+}
+
+#[derive(Object)]
+#[oai(rename_all = "camelCase")]
+struct ProblemReport {
+    problem: Problem,
+    /// Where the viewer was.
+    #[oai(validator(minimum(value = "0")))]
+    at_ms: i32,
+    /// Length of the video in this browser's player.
+    #[oai(validator(minimum(value = "1")))]
+    duration_ms: i32,
+    segment_id: Option<i64>,
+}
+
 #[derive(ApiResponse)]
 enum SegmentsResponse {
     /// JSON, possibly from the cache.
@@ -245,6 +269,41 @@ impl Public {
         Ok(Accepted::Ok)
     }
 
+    /// A problem a viewer pointed out with the button under the video. For people to review:
+    /// it changes nothing by itself.
+    #[oai(path = "/videos/:id/reports", method = "post")]
+    async fn report(
+        &self,
+        id: Path<String>,
+        body: Json<ProblemReport>,
+        ip: RealIp,
+    ) -> poem::Result<Accepted> {
+        if !is_video_id(&id) || body.at_ms > body.duration_ms {
+            return Ok(Accepted::Invalid);
+        }
+        let who = guard::caller(ip.0);
+        if !self.0.cache.allow("reports", &who, 30, 3600).await {
+            return Ok(Accepted::TooMany);
+        }
+        if let Some(refusal) = self.refusal(&id, &who).await? {
+            return Ok(refusal);
+        }
+        let report = db::NewReport {
+            problem: match body.problem {
+                Problem::WrongSkip => "wrong_skip",
+                Problem::MissedPause => "missed_pause",
+                Problem::BadTiming => "bad_timing",
+            },
+            at_ms: body.at_ms,
+            duration_ms: body.duration_ms,
+            segment_id: body.segment_id,
+        };
+        db::add_report(&self.0.db, &id, &report)
+            .await
+            .map_err(fail)?;
+        Ok(Accepted::Ok)
+    }
+
     /// Skips shared by viewers who agreed to it.
     #[oai(path = "/events", method = "post")]
     async fn events(&self, body: Json<Events>, ip: RealIp) -> poem::Result<Accepted> {
@@ -341,6 +400,7 @@ fn publish(row: db::SegmentRow) -> Option<Segment> {
         skipped: row.skipped,
         undone: row.undone,
         lead: row.lead,
+        disliked: row.disliked,
     };
     let action = match rules::action(paused, row.confidence, &row.review, votes)? {
         rules::Action::Skip => Action::Skip,

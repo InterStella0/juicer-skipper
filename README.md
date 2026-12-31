@@ -8,8 +8,9 @@ A browser extension that skips the parts of xQc reaction videos where the video 
 
 1. **The server analyses each video once.** It only looks at videos on xQc's channels with "React" in the title.
 2. **The extension gets the times.** It jumps over sure pauses, offers a Skip button for likely ones (or for all, if you set it to ask), and leaves him talking over a playing video alone unless you ask.
-3. **Viewers can improve it.** If they agree to share, their skips and undos adjust the results.
-4. **Viewers' browsers fill in.** While a video has no full analysis, the extensions of people who agree look for a frozen picture as they watch. Only the times are sent. When two browsers find the same pause, it becomes a Skip button.
+3. **Viewers can improve it.** If they agree to share, their skips and undos adjust the results. An automatic skip becomes a button for good once 3 people undo it, if they are at least 30% of those it was skipped for.
+4. **Viewers can flag mistakes.** Pressing the logo under the video reports a wrong skip, a missed pause or bad timing. Reports wait for you at `/admin/reports` and change nothing by themselves.
+5. **Viewers' browsers fill in.** While a video has no full analysis, the extensions of people who agree look for a frozen picture as they watch. Only the times are sent. When two browsers find the same pause, it becomes a Skip button.
 
 A pause has to pass two tests, four times a second:
 
