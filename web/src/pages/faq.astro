@@ -1,6 +1,8 @@
 ---
 import Page from '../layouts/Page.astro';
 import { stores } from '../site';
+// tests/api.py checks that these are the channels the API serves.
+import channels from '../data/channels.json';
 const listed = stores.chrome || stores.firefox;
 ---
 
@@ -15,7 +17,19 @@ const listed = stores.chrome || stores.firefox;
     <div>
       <h2>Which videos work?</h2>
       <div>
-        <p>Videos on xQc’s channels with “React” in the title.</p>
+        <p>Videos with “React” in the title on <a href="#channels">these channels</a>.</p>
+      </div>
+    </div>
+    <div id="channels">
+      <h2>Which channels?</h2>
+      <div>
+        <p>xQc’s, and fan channels that upload his reactions:</p>
+        <ul class="channels">
+          {channels.map(({ handle, name }) => (
+            <li><a href={`https://www.youtube.com/${handle}`}>{name}</a> <span>{handle}</span></li>
+          ))}
+        </ul>
+        <p>The extension does nothing on other channels, and never sends their videos to our server.</p>
       </div>
     </div>
     <div>
@@ -62,3 +76,15 @@ const listed = stores.chrome || stores.firefox;
     </div>
   </section>
 </Page>
+
+<style>
+  .rows .channels {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+    gap: 14px 28px;
+    padding: 0;
+    list-style: none;
+  }
+  .channels li { min-width: 0; }
+  .channels span { display: block; font-size: 15px; overflow-wrap: anywhere; }
+</style>

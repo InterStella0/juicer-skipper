@@ -98,6 +98,8 @@ try:
 
     handles = {c["handle"] for c in call("GET", "/v1/channels")[1]}
     check("channels", (len(handles), {"@xqcow", "@xqc_reacts", "@dragonaire"} <= handles), (15, True))
+    listed = set(re.findall(r'href="https://www\.youtube\.com/(@[^"]+)"', fetch("/faq/", Accept_Encoding="identity")[2]))
+    check("the site lists the same channels", listed, handles)
     check("unknown video", segments()["status"], "unknown")
     check("bad id", call("GET", "/v1/videos/nope/segments")[0], 400)
     check("worker needs a token", call("POST", "/internal/lease")[0], 401)
