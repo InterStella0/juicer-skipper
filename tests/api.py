@@ -91,7 +91,7 @@ try:
     check("missing page", (status, "<h1" in page), (404, True))
     asset = re.search(r"/_astro/[^\"' )]+", home)[0]
     check("assets are cached for good", "immutable" in fetch(asset)[1].get("cache-control", ""), True)
-    check("pages are not", fetch("/")[1].get("cache-control"), None)
+    check("pages are checked for a newer one", fetch("/")[1].get("cache-control"), "no-cache")
     check("compressed", fetch("/", Accept_Encoding="gzip")[1].get("content-encoding"), "gzip")
     check("too large", fetch("/v1/events", b"x" * 3_000_000)[0], 413)
     fetch(f"/v1/videos/{VIDEO}/request", b"", X_Forwarded_For="203.0.113.5", X_Real_IP="6.6.6.6")

@@ -40,7 +40,10 @@ const schema = {
       </h1>
       <div>
         <p>Skips the parts of xQc’s YouTube reaction videos where he pauses to talk. Free, for Chrome and Firefox.</p>
-        <a class="button" href="#install">Install</a>
+        <div class="actions">
+          <a class="button" href={stores.chrome}>Add to Chrome</a>
+          <a href="#install">Using Firefox?</a>
+        </div>
       </div>
     </div>
     <Reel />
@@ -207,5 +210,5 @@ const schema = {
   }
   .install h2 { margin-bottom: 12px; }
   .install p { font-size: 19px; }
-  .actions { display: flex; flex-wrap: wrap; gap: 14px; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; }
 </style>

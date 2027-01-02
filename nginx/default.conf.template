@@ -11,6 +11,8 @@ upstream api {
 
 map $uri $cache {
     ~^/_astro/ "public, max-age=31536000, immutable";
+    # Browsers may keep pages but must ask for a newer one first. Otherwise they guess for how long.
+    ~(/|\.html)$ "no-cache";
 }
 
 server {
