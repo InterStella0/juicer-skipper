@@ -11,7 +11,13 @@ He yaps, it skips. A free browser extension that skips the parts of xQc's YouTub
 
 ## Install the extension
 
-It isn't in the browser stores yet, so you build it yourself. You need Git and [Node.js](https://nodejs.org) 24.
+**Chrome:** [add it from the Chrome Web Store](https://chromewebstore.google.com/detail/juicer-skipper/ifpkmjeipjfjeklnhnhffgchdlhaaogf).
+
+**Firefox:** it isn't in Firefox's store yet, so you build it yourself, as below.
+
+### Build it yourself
+
+You need Git and [Node.js](https://nodejs.org) 24.
 
 ```sh
 git clone https://github.com/InterStella0/juicer-skipper.git

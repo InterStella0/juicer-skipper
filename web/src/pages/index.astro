@@ -22,7 +22,6 @@ const schema = {
     },
   ],
 };
-const listed = stores.chrome || stores.firefox;
 ---
 
 <Page title="Juicer Skipper: skip xQc’s pauses in YouTube reactions" {description} {schema}>
@@ -100,12 +99,11 @@ const listed = stores.chrome || stores.firefox;
   <section class="install" id="install">
     <div>
       <h2>Install</h2>
-      <p>{listed ? 'Free, from your browser’s store.' : 'Not in the browser stores yet, so you build it yourself.'}</p>
+      <p>{stores.firefox ? 'Free, from your browser’s store.' : 'Free, from the Chrome Web Store. It isn’t in Firefox’s store yet, so there you build it yourself.'}</p>
     </div>
     <div class="actions">
-      {stores.chrome && <a class="button" href={stores.chrome}>Add to Chrome</a>}
-      {stores.firefox && <a class="button" href={stores.firefox}>Add to Firefox</a>}
-      {!listed && <a class="button" href={`${repo}#install-the-extension`}>Install steps</a>}
+      <a class="button" href={stores.chrome}>Add to Chrome</a>
+      <a class="button" href={stores.firefox ?? `${repo}#install-the-extension`}>{stores.firefox ? 'Add to Firefox' : 'Firefox steps'}</a>
     </div>
   </section>
 </Page>

@@ -3,7 +3,6 @@ import Page from '../layouts/Page.astro';
 import { stores } from '../site';
 // tests/api.py checks that these are the channels the API serves.
 import channels from '../data/channels.json';
-const listed = stores.chrome || stores.firefox;
 ---
 
 <Page
@@ -86,7 +85,7 @@ const listed = stores.chrome || stores.firefox;
     <div>
       <h2>Is it free?</h2>
       <div>
-        <p>Yes, and open source.{!listed && ' It isn’t in the browser stores yet.'}</p>
+        <p>Yes, and open source.{!stores.firefox && ' It isn’t in Firefox’s store yet.'}</p>
       </div>
     </div>
   </section>
